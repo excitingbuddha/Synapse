@@ -5,6 +5,7 @@ import { createApp } from '../src/app'
 let db: DB
 let app: ReturnType<typeof createApp>
 let cardId: number
+let boardId: number
 
 const json = (r: Response) => r.json() as Promise<any>
 const post = (path: string, body?: any) =>
@@ -18,6 +19,7 @@ beforeEach(async () => {
   db = createDb(':memory:')
   app = createApp(db)
   const b = await json(await post('/api/boards', { name: 'A' }))
+  boardId = b.id
   const cols = (await json(await app.request(`/api/boards/${b.id}`))).columns
   const card = await json(await post(`/api/boards/${b.id}/cards`, {
     title: 'Fix odds feed', columnId: cols[0].id, repo: 'betikake/feed', branch: 'fix/odds',
@@ -79,6 +81,40 @@ describe('prompt lifecycle', () => {
     await post(`/api/cards/${cardId}/prompt/freeze`)
     expect((await post(`/api/cards/${cardId}/prompt/freeze`)).status).toBe(409)
     expect((await post(`/api/cards/${cardId}/prompt/freeze?force=true`)).status).toBe(200)
+  })
+
+  it('prototype-chain placeholder keys pass through unrendered', async () => {
+    await app.request(`/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt_template: 'X {{constructor}} {{title}}' }),
+    })
+    const r = await app.request(`/api/cards/${cardId}/prompt`)
+    expect(r.status).toBe(200)
+    const res = await json(r)
+    expect(res.status).toBe('live')
+    expect(res.rendered).toContain('{{constructor}}')
+    expect(res.rendered).toContain('Fix odds feed')
+  })
+
+  it('PATCH prompt on never-frozen card → 409', async () => {
+    const r = await app.request(`/api/cards/${cardId}/prompt`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ promptFrozen: 'EDITED' }),
+    })
+    expect(r.status).toBe(409)
+  })
+
+  it('template change after freeze → stale', async () => {
+    await post(`/api/cards/${cardId}/prompt/freeze`)
+    await app.request(`/api/boards/${boardId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt_template: 'New template {{title}}' }),
+    })
+    const res = await json(await app.request(`/api/cards/${cardId}/prompt`))
+    expect(res.status).toBe('stale')
   })
 
   it('unfreeze returns to live', async () => {

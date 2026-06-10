@@ -38,7 +38,7 @@ export function renderPrompt(db: DB, cardId: number | string): { rendered: strin
   const rendered = board.prompt_template.replace(
     /\{\{(\w+)\}\}/g,
     (_: string, key: string) => {
-      const v = values[key]
+      const v = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined
       if (v === undefined) return `{{${key}}}`
       return v.trim() === '' ? '_(none)_' : v
     }
