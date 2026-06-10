@@ -79,6 +79,25 @@ describe('cards', () => {
     expect(res.status).toBe(204)
   })
 
+  it('rejects unknown worker_id on create', async () => {
+    const res = await post(`/api/boards/${boardId}/cards`, {
+      title: 'X', columnId: cols[0].id, worker_id: 999,
+    })
+    expect(res.status).toBe(400)
+  })
+
+  it('rejects unknown worker_id on update', async () => {
+    const card = await json(await post(`/api/boards/${boardId}/cards`, {
+      title: 'X', columnId: cols[0].id,
+    }))
+    const res = await app.request(`/api/cards/${card.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ worker_id: 999 }),
+    })
+    expect(res.status).toBe(400)
+  })
+
   it('404s on unknown card', async () => {
     expect((await app.request('/api/cards/999')).status).toBe(404)
   })

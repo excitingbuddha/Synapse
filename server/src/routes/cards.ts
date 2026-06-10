@@ -58,6 +58,10 @@ export function cardsRoutes() {
       .prepare('SELECT id FROM columns WHERE id = ? AND board_id = ?')
       .get(body.data.columnId, c.req.param('id'))
     if (!col) return c.json({ error: 'column not found on board' }, 404)
+    if (body.data.worker_id != null) {
+      const worker = db.prepare('SELECT id FROM workers WHERE id = ?').get(body.data.worker_id)
+      if (!worker) return c.json({ error: 'worker not found' }, 400)
+    }
     const max = db
       .prepare('SELECT COALESCE(MAX(position), -1) AS m FROM cards WHERE column_id = ?')
       .get(body.data.columnId) as { m: number }
@@ -91,6 +95,10 @@ export function cardsRoutes() {
     const db = c.get('db')
     const card = db.prepare('SELECT * FROM cards WHERE id = ?').get(c.req.param('id')) as any
     if (!card) return c.json({ error: 'not found' }, 404)
+    if (body.data.worker_id != null) {
+      const worker = db.prepare('SELECT id FROM workers WHERE id = ?').get(body.data.worker_id)
+      if (!worker) return c.json({ error: 'worker not found' }, 400)
+    }
     const merged = { ...card, ...body.data }
     db.prepare(`
       UPDATE cards SET ${FIELDS.map((f) => `${f} = ?`).join(', ')}, updated_at = datetime('now')
