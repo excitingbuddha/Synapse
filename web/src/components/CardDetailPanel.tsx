@@ -1,3 +1,194 @@
-import type { BoardDetail, Worker } from '../types'
-interface Props { cardId: number; board: BoardDetail; workers: Worker[]; onClose: () => void }
-export default function CardDetailPanel(_props: Props) { void _props; return null }
+import { useCallback, useEffect, useState } from 'react'
+import { api } from '../api'
+import type { BoardDetail, CardDetail, PromptResponse, Worker } from '../types'
+import '../detail.css'
+
+interface Props {
+  cardId: number
+  board: BoardDetail
+  workers: Worker[]
+  onClose: () => void
+}
+
+const TEXT_FIELDS = [
+  ['goal', 'Goal'], ['context', 'Context'], ['acceptance_criteria', 'Acceptance Criteria'],
+  ['constraints', 'Constraints'], ['expected_output', 'Expected Output'], ['do_not_do', 'Do NOT'],
+] as const
+
+export default function CardDetailPanel({ cardId, board, workers, onClose }: Props) {
+  const [card, setCard] = useState<CardDetail | null>(null)
+  const [prompt, setPrompt] = useState<PromptResponse | null>(null)
+  const [showPrompt, setShowPrompt] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  const reload = useCallback(async () => {
+    setCard(await api.cards.get(cardId))
+    setPrompt(await api.prompt.get(cardId))
+  }, [cardId])
+
+  useEffect(() => { reload() }, [reload])
+
+  async function save(field: string, value: string | number | null) {
+    await api.cards.update(cardId, { [field]: value } as any)
+    await reload()
+  }
+
+  async function freeze(force = false) {
+    try {
+      await api.prompt.freeze(cardId, force)
+    } catch {
+      if (window.confirm('Prompt already frozen. Overwrite with a fresh render?')) {
+        await api.prompt.freeze(cardId, true)
+      }
+    }
+    await reload()
+  }
+
+  async function copyPrompt() {
+    if (!prompt) return
+    await navigator.clipboard.writeText(prompt.rendered)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  async function addLink() {
+    const label = window.prompt('Link label?')
+    if (!label) return
+    const url = window.prompt('URL?')
+    if (!url) return
+    await api.links.create(cardId, { label, url })
+    await reload()
+  }
+
+  async function deleteCard() {
+    if (!window.confirm('Delete this card?')) return
+    await api.cards.remove(cardId)
+    onClose()
+  }
+
+  if (!card) return null
+
+  return (
+    <div className="panel-backdrop" onClick={onClose}>
+      <aside className="panel" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <input
+            className="title-input"
+            defaultValue={card.title}
+            onBlur={(e) => e.target.value !== card.title && save('title', e.target.value)}
+          />
+          <button className="ghost" onClick={onClose}>✕</button>
+        </header>
+
+        <div className="field-row">
+          <label>Column
+            <select
+              value={card.column_id}
+              onChange={(e) => api.cards.move(cardId, Number(e.target.value), 0).then(reload)}
+            >
+              {board.columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <label>Priority
+            <select value={card.priority} onChange={(e) => save('priority', e.target.value)}>
+              {['low', 'med', 'high', 'urgent'].map((p) => <option key={p}>{p}</option>)}
+            </select>
+          </label>
+          <label>Worker
+            <select
+              value={card.worker_id ?? ''}
+              onChange={(e) => save('worker_id', e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">—</option>
+              {workers.filter((w) => w.active === 1).map((w) => (
+                <option key={w.id} value={w.id}>{w.name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="field-row">
+          <label>Repo
+            <input defaultValue={card.repo}
+              onBlur={(e) => e.target.value !== card.repo && save('repo', e.target.value)} />
+          </label>
+          <label>Branch
+            <input defaultValue={card.branch}
+              onBlur={(e) => e.target.value !== card.branch && save('branch', e.target.value)} />
+          </label>
+        </div>
+
+        <label className="field">PR URL
+          <input defaultValue={card.pr_url}
+            onBlur={(e) => e.target.value !== card.pr_url && save('pr_url', e.target.value)} />
+        </label>
+
+        {TEXT_FIELDS.map(([field, label]) => (
+          <label className="field" key={field}>{label}
+            <textarea
+              defaultValue={card[field]}
+              rows={3}
+              onBlur={(e) => e.target.value !== card[field] && save(field, e.target.value)}
+            />
+          </label>
+        ))}
+
+        <section className="links">
+          <h3>Links <button className="ghost" onClick={addLink}>+ add</button></h3>
+          <ul>
+            {card.links.map((l) => (
+              <li key={l.id}>
+                <a href={l.url} target="_blank" rel="noreferrer">{l.label}</a>
+                {l.type && <span className="chip">{l.type}</span>}
+                <button className="ghost" onClick={() => api.links.remove(l.id).then(reload)}>×</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="prompt">
+          <h3>
+            Prompt
+            {prompt && <span className={`badge prompt-${prompt.status}`}>{prompt.status}</span>}
+          </h3>
+          <div className="prompt-actions">
+            <button onClick={() => setShowPrompt(!showPrompt)}>
+              {showPrompt ? 'Hide' : 'Generate Preview'}
+            </button>
+            {prompt?.status === 'live' && <button onClick={() => freeze()}>Freeze</button>}
+            {prompt && prompt.status !== 'live' && (
+              <>
+                <button onClick={() => freeze(true)}>Regenerate</button>
+                <button onClick={() => api.prompt.unfreeze(cardId).then(reload)}>Unfreeze</button>
+              </>
+            )}
+            <button onClick={copyPrompt}>{copied ? 'Copied!' : 'Copy'}</button>
+          </div>
+          {showPrompt && prompt && (
+            prompt.status === 'live' ? (
+              <pre className="prompt-preview">{prompt.rendered}</pre>
+            ) : (
+              <textarea
+                className="prompt-editor"
+                defaultValue={prompt.rendered}
+                rows={16}
+                onBlur={(e) =>
+                  e.target.value !== prompt.rendered &&
+                  api.prompt.update(cardId, e.target.value).then(reload)
+                }
+              />
+            )
+          )}
+          {prompt?.status === 'stale' && (
+            <p className="stale-note">Card or template changed since freeze. Regenerate to refresh, or keep the frozen text.</p>
+          )}
+        </section>
+
+        <footer>
+          <span className="muted">Updated {card.updated_at}</span>
+          <button className="danger" onClick={deleteCard}>Delete card</button>
+        </footer>
+      </aside>
+    </div>
+  )
+}
