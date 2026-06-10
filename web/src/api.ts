@@ -1,0 +1,62 @@
+import type { Board, BoardDetail, Card, CardDetail, CardLink, PromptResponse, Worker } from './types'
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    headers: init?.body ? { 'content-type': 'application/json' } : undefined,
+    ...init,
+  })
+  if (!res.ok) throw new Error((await res.json().catch(() => ({})) as any).error ?? `HTTP ${res.status}`)
+  return res.status === 204 ? (undefined as T) : res.json()
+}
+
+export const api = {
+  boards: {
+    list: () => req<Board[]>('/boards'),
+    get: (id: number) => req<BoardDetail>(`/boards/${id}`),
+    create: (name: string) => req<Board>('/boards', { method: 'POST', body: JSON.stringify({ name }) }),
+    update: (id: number, data: Partial<Pick<Board, 'name' | 'prompt_template'>>) =>
+      req<Board>(`/boards/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    remove: (id: number) => req<void>(`/boards/${id}`, { method: 'DELETE' }),
+  },
+  columns: {
+    create: (boardId: number, name: string) =>
+      req(`/boards/${boardId}/columns`, { method: 'POST', body: JSON.stringify({ name }) }),
+    update: (id: number, data: { name?: string; position?: number }) =>
+      req(`/columns/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    remove: (id: number) => req<void>(`/columns/${id}`, { method: 'DELETE' }),
+  },
+  cards: {
+    list: (boardId: number) => req<Card[]>(`/boards/${boardId}/cards`),
+    get: (id: number) => req<CardDetail>(`/cards/${id}`),
+    create: (boardId: number, data: { title: string; columnId: number } & Partial<Card>) =>
+      req<Card>(`/boards/${boardId}/cards`, { method: 'POST', body: JSON.stringify(data) }),
+    update: (id: number, data: Partial<Card>) =>
+      req<Card>(`/cards/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    move: (id: number, columnId: number, position: number) =>
+      req<Card>(`/cards/${id}/move`, { method: 'POST', body: JSON.stringify({ columnId, position }) }),
+    remove: (id: number) => req<void>(`/cards/${id}`, { method: 'DELETE' }),
+  },
+  prompt: {
+    get: (cardId: number) => req<PromptResponse>(`/cards/${cardId}/prompt`),
+    freeze: (cardId: number, force = false) =>
+      req<PromptResponse>(`/cards/${cardId}/prompt/freeze${force ? '?force=true' : ''}`, { method: 'POST' }),
+    update: (cardId: number, promptFrozen: string) =>
+      req<PromptResponse>(`/cards/${cardId}/prompt`, { method: 'PATCH', body: JSON.stringify({ promptFrozen }) }),
+    unfreeze: (cardId: number) => req<void>(`/cards/${cardId}/prompt`, { method: 'DELETE' }),
+  },
+  links: {
+    create: (cardId: number, data: { label: string; url: string; type?: string | null }) =>
+      req<CardLink>(`/cards/${cardId}/links`, { method: 'POST', body: JSON.stringify(data) }),
+    update: (id: number, data: Partial<Pick<CardLink, 'label' | 'url' | 'type'>>) =>
+      req<CardLink>(`/links/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    remove: (id: number) => req<void>(`/links/${id}`, { method: 'DELETE' }),
+  },
+  workers: {
+    list: () => req<Worker[]>('/workers'),
+    create: (data: Partial<Worker> & { name: string }) =>
+      req<Worker>('/workers', { method: 'POST', body: JSON.stringify(data) }),
+    update: (id: number, data: Partial<Omit<Worker, 'active'>> & { active?: boolean }) =>
+      req<Worker>(`/workers/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    remove: (id: number) => req<void>(`/workers/${id}`, { method: 'DELETE' }),
+  },
+}
