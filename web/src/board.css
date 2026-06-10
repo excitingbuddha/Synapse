@@ -26,3 +26,5 @@
 .add-card:hover { background: rgba(9,30,66,.08); }
 .ghost { background: none; border: none; color: var(--muted); }
 .empty-state { padding: 40px; text-align: center; color: var(--muted); }
+.add-column { flex-shrink: 0; width: 200px; border: 2px dashed var(--border);
+  background: none; border-radius: 8px; padding: 12px; color: var(--muted); height: 48px; }

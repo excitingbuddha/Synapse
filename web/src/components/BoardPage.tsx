@@ -90,6 +90,17 @@ export default function BoardPage() {
             onColumnsChanged={reload}
           />
         ))}
+        <button
+          className="add-column"
+          onClick={async () => {
+            const name = window.prompt('Column name?')
+            if (!name) return
+            await api.columns.create(id, name)
+            reload()
+          }}
+        >
+          + Add column
+        </button>
       </div>
       <DragOverlay>
         {activeCard && <CardItem card={activeCard} workers={workers} overlay />}
