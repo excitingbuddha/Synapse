@@ -1,6 +1,58 @@
 import { Hono } from 'hono'
+import { z } from 'zod'
 import type { Env } from '../app'
 
+const createSchema = z.object({
+  name: z.string().min(1),
+  agent_type: z.string().optional(),
+  model: z.string().optional(),
+  environment: z.string().optional(),
+  default_working_dir: z.string().optional(),
+  notes: z.string().optional(),
+  active: z.boolean().optional(),
+})
+const patchSchema = createSchema.partial()
+
+const FIELDS = ['name', 'agent_type', 'model', 'environment', 'default_working_dir', 'notes'] as const
+
 export function workersRoutes() {
-  return new Hono<Env>()
+  const r = new Hono<Env>()
+
+  r.get('/workers', (c) =>
+    c.json(c.get('db').prepare('SELECT * FROM workers ORDER BY name').all())
+  )
+
+  r.post('/workers', async (c) => {
+    const body = createSchema.safeParse(await c.req.json().catch(() => ({})))
+    if (!body.success) return c.json({ error: body.error.flatten() }, 400)
+    const d = body.data
+    const info = c.get('db').prepare(`
+      INSERT INTO workers (name, agent_type, model, environment, default_working_dir, notes, active)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(d.name, d.agent_type ?? '', d.model ?? '', d.environment ?? '',
+      d.default_working_dir ?? '', d.notes ?? '', d.active === false ? 0 : 1)
+    return c.json(c.get('db').prepare('SELECT * FROM workers WHERE id = ?').get(info.lastInsertRowid), 201)
+  })
+
+  r.patch('/workers/:id', async (c) => {
+    const body = patchSchema.safeParse(await c.req.json().catch(() => ({})))
+    if (!body.success) return c.json({ error: body.error.flatten() }, 400)
+    const db = c.get('db')
+    const w = db.prepare('SELECT * FROM workers WHERE id = ?').get(c.req.param('id')) as any
+    if (!w) return c.json({ error: 'not found' }, 404)
+    const merged = { ...w, ...body.data }
+    const active = typeof merged.active === 'boolean' ? (merged.active ? 1 : 0) : merged.active
+    db.prepare(`
+      UPDATE workers SET ${FIELDS.map((f) => `${f} = ?`).join(', ')}, active = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(...FIELDS.map((f) => merged[f]), active, w.id)
+    return c.json(db.prepare('SELECT * FROM workers WHERE id = ?').get(w.id))
+  })
+
+  r.delete('/workers/:id', (c) => {
+    c.get('db').prepare('DELETE FROM workers WHERE id = ?').run(c.req.param('id'))
+    return c.body(null, 204)
+  })
+
+  return r
 }
