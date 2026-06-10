@@ -14,7 +14,7 @@ export default function App() {
         <Route path="/board/:boardId" element={<BoardPage />} />
         <Route path="/board/:boardId/template" element={<TemplatePage />} />
         <Route path="/workers" element={<WorkersPage />} />
-        <Route path="*" element={<Navigate to="/" />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
   )

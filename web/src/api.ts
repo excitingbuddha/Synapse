@@ -1,11 +1,15 @@
-import type { Board, BoardDetail, Card, CardDetail, CardLink, PromptResponse, Worker } from './types'
+import type { Board, BoardDetail, Card, CardDetail, CardLink, Column, PromptResponse, Worker } from './types'
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     headers: init?.body ? { 'content-type': 'application/json' } : undefined,
     ...init,
   })
-  if (!res.ok) throw new Error((await res.json().catch(() => ({})) as any).error ?? `HTTP ${res.status}`)
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as any
+    const msg = typeof body.error === 'string' ? body.error : body.error ? JSON.stringify(body.error) : `HTTP ${res.status}`
+    throw new Error(msg)
+  }
   return res.status === 204 ? (undefined as T) : res.json()
 }
 
@@ -20,9 +24,9 @@ export const api = {
   },
   columns: {
     create: (boardId: number, name: string) =>
-      req(`/boards/${boardId}/columns`, { method: 'POST', body: JSON.stringify({ name }) }),
+      req<Column>(`/boards/${boardId}/columns`, { method: 'POST', body: JSON.stringify({ name }) }),
     update: (id: number, data: { name?: string; position?: number }) =>
-      req(`/columns/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+      req<Column>(`/columns/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     remove: (id: number) => req<void>(`/columns/${id}`, { method: 'DELETE' }),
   },
   cards: {
