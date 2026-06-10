@@ -90,11 +90,12 @@ describe('columns', () => {
     }))
     const board = await json(await app.request(`/api/boards/${b.id}`))
     const colId = board.columns[0].id
-    await app.request(`/api/boards/${b.id}/cards`, {
+    const cardRes = await app.request(`/api/boards/${b.id}/cards`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ title: 'T', columnId: colId }),
     })
+    expect(cardRes.status).toBe(201)
     const res = await app.request(`/api/columns/${colId}`, { method: 'DELETE' })
     expect(res.status).toBe(409)
   })

@@ -1,6 +1,138 @@
 import { Hono } from 'hono'
+import { z } from 'zod'
 import type { Env } from '../app'
 
+const PRIORITIES = ['low', 'med', 'high', 'urgent'] as const
+
+const createSchema = z.object({
+  title: z.string().min(1),
+  columnId: z.number().int(),
+  repo: z.string().optional(),
+  branch: z.string().optional(),
+  goal: z.string().optional(),
+  context: z.string().optional(),
+  acceptance_criteria: z.string().optional(),
+  constraints: z.string().optional(),
+  expected_output: z.string().optional(),
+  do_not_do: z.string().optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  worker_id: z.number().int().nullable().optional(),
+  pr_url: z.string().optional(),
+})
+
+const patchSchema = createSchema.partial().omit({ columnId: true })
+
+const moveSchema = z.object({
+  columnId: z.number().int(),
+  position: z.number().int().min(0),
+})
+
+const FIELDS = [
+  'title', 'repo', 'branch', 'goal', 'context', 'acceptance_criteria',
+  'constraints', 'expected_output', 'do_not_do', 'priority', 'worker_id', 'pr_url',
+] as const
+
+function renumber(db: Env['Variables']['db'], columnId: number) {
+  const rows = db
+    .prepare('SELECT id FROM cards WHERE column_id = ? ORDER BY position')
+    .all(columnId) as { id: number }[]
+  const upd = db.prepare('UPDATE cards SET position = ? WHERE id = ?')
+  rows.forEach((r, i) => upd.run(i, r.id))
+}
+
 export function cardsRoutes() {
-  return new Hono<Env>()
+  const r = new Hono<Env>()
+
+  r.get('/boards/:id/cards', (c) => {
+    const rows = c.get('db')
+      .prepare('SELECT * FROM cards WHERE board_id = ? ORDER BY column_id, position')
+      .all(c.req.param('id'))
+    return c.json(rows)
+  })
+
+  r.post('/boards/:id/cards', async (c) => {
+    const body = createSchema.safeParse(await c.req.json().catch(() => ({})))
+    if (!body.success) return c.json({ error: body.error.flatten() }, 400)
+    const db = c.get('db')
+    const col = db
+      .prepare('SELECT id FROM columns WHERE id = ? AND board_id = ?')
+      .get(body.data.columnId, c.req.param('id'))
+    if (!col) return c.json({ error: 'column not found on board' }, 404)
+    const max = db
+      .prepare('SELECT COALESCE(MAX(position), -1) AS m FROM cards WHERE column_id = ?')
+      .get(body.data.columnId) as { m: number }
+    const d = body.data
+    const info = db.prepare(`
+      INSERT INTO cards (board_id, column_id, position, title, repo, branch, goal, context,
+        acceptance_criteria, constraints, expected_output, do_not_do, priority, worker_id, pr_url)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      c.req.param('id'), d.columnId, max.m + 1, d.title, d.repo ?? '', d.branch ?? '',
+      d.goal ?? '', d.context ?? '', d.acceptance_criteria ?? '', d.constraints ?? '',
+      d.expected_output ?? '', d.do_not_do ?? '', d.priority ?? 'med',
+      d.worker_id ?? null, d.pr_url ?? ''
+    )
+    return c.json(db.prepare('SELECT * FROM cards WHERE id = ?').get(info.lastInsertRowid), 201)
+  })
+
+  r.get('/cards/:id', (c) => {
+    const db = c.get('db')
+    const card = db.prepare('SELECT * FROM cards WHERE id = ?').get(c.req.param('id'))
+    if (!card) return c.json({ error: 'not found' }, 404)
+    const links = db
+      .prepare('SELECT * FROM card_links WHERE card_id = ? ORDER BY position')
+      .all(c.req.param('id'))
+    return c.json({ ...card, links })
+  })
+
+  r.patch('/cards/:id', async (c) => {
+    const body = patchSchema.safeParse(await c.req.json().catch(() => ({})))
+    if (!body.success) return c.json({ error: body.error.flatten() }, 400)
+    const db = c.get('db')
+    const card = db.prepare('SELECT * FROM cards WHERE id = ?').get(c.req.param('id')) as any
+    if (!card) return c.json({ error: 'not found' }, 404)
+    const merged = { ...card, ...body.data }
+    db.prepare(`
+      UPDATE cards SET ${FIELDS.map((f) => `${f} = ?`).join(', ')}, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(...FIELDS.map((f) => merged[f]), card.id)
+    return c.json(db.prepare('SELECT * FROM cards WHERE id = ?').get(card.id))
+  })
+
+  r.post('/cards/:id/move', async (c) => {
+    const body = moveSchema.safeParse(await c.req.json().catch(() => ({})))
+    if (!body.success) return c.json({ error: body.error.flatten() }, 400)
+    const db = c.get('db')
+    const card = db.prepare('SELECT * FROM cards WHERE id = ?').get(c.req.param('id')) as any
+    if (!card) return c.json({ error: 'not found' }, 404)
+    const col = db
+      .prepare('SELECT id FROM columns WHERE id = ? AND board_id = ?')
+      .get(body.data.columnId, card.board_id)
+    if (!col) return c.json({ error: 'column not found on board' }, 404)
+    db.transaction(() => {
+      db.prepare('UPDATE cards SET column_id = ?, position = ? WHERE id = ?')
+        .run(body.data.columnId, body.data.position * 2 + 1, card.id)
+      const rows = db
+        .prepare('SELECT id FROM cards WHERE column_id = ? AND id != ? ORDER BY position')
+        .all(body.data.columnId, card.id) as { id: number }[]
+      rows.splice(body.data.position, 0, { id: card.id })
+      const upd = db.prepare('UPDATE cards SET position = ? WHERE id = ?')
+      rows.forEach((x, i) => upd.run(i, x.id))
+      if (card.column_id !== body.data.columnId) renumber(db, card.column_id)
+    })()
+    return c.json(db.prepare('SELECT * FROM cards WHERE id = ?').get(card.id))
+  })
+
+  r.delete('/cards/:id', (c) => {
+    const db = c.get('db')
+    const card = db.prepare('SELECT * FROM cards WHERE id = ?').get(c.req.param('id')) as any
+    if (!card) return c.json({ error: 'not found' }, 404)
+    db.transaction(() => {
+      db.prepare('DELETE FROM cards WHERE id = ?').run(card.id)
+      renumber(db, card.column_id)
+    })()
+    return c.body(null, 204)
+  })
+
+  return r
 }
