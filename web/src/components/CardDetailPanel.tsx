@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
+import { useRealtimeEvents } from '../realtime/useRealtime'
 import type { BoardDetail, CardDetail, ExportResponse, PromptResponse, Worker } from '../types'
 import '../detail.css'
 
@@ -29,6 +30,12 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
   }, [cardId])
 
   useEffect(() => { reload() }, [reload])
+
+  useRealtimeEvents((event) => {
+    const p = event.payload as { cardId?: number; card?: { id?: number } }
+    const eventCardId = p?.cardId ?? p?.card?.id
+    if (eventCardId === cardId) reload()
+  })
 
   async function save(field: string, value: string | number | null) {
     await api.cards.update(cardId, { [field]: value } as any)
@@ -106,6 +113,7 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
           <button className="ghost" onClick={onClose}>✕</button>
         </header>
 
+        <div className="panel-body">
         <details className="drawer-section" open>
           <summary>Overview</summary>
           <div className="drawer-section-body">
@@ -241,6 +249,7 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
             )}
           </div>
         </details>
+        </div>
 
         <footer>
           <span className="muted">Updated {card.updated_at}</span>
