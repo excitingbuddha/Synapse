@@ -1,0 +1,225 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createDb, type DB } from '../src/db'
+import { createApp } from '../src/app'
+
+let db: DB
+let app: ReturnType<typeof createApp>
+let boardId: number
+let cardId: number
+let workerId: number
+let tasksDir: string
+
+const json = (r: Response) => r.json() as Promise<any>
+const post = (path: string, body?: any) =>
+  app.request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  })
+
+let rpcId = 0
+async function mcpRequest(method: string, params: any = {}, headers: Record<string, string> = {}) {
+  return app.request('/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      ...headers,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
+  })
+}
+
+async function parseRpc(r: Response): Promise<any> {
+  const text = await r.text()
+  const contentType = r.headers.get('content-type') ?? ''
+  if (contentType.includes('text/event-stream')) {
+    const data = text
+      .split('\n')
+      .filter((l) => l.startsWith('data: '))
+      .map((l) => l.slice(6))
+      .join('')
+    return JSON.parse(data)
+  }
+  return JSON.parse(text)
+}
+
+async function callTool(name: string, args: any = {}): Promise<any> {
+  const r = await mcpRequest('tools/call', { name, arguments: args })
+  expect(r.status).toBe(200)
+  const rpc = await parseRpc(r)
+  expect(rpc.error).toBeUndefined()
+  const result = rpc.result
+  const payload = JSON.parse(result.content[0].text)
+  return { payload, isError: result.isError === true }
+}
+
+beforeEach(async () => {
+  tasksDir = mkdtempSync(join(tmpdir(), 'agent-ops-mcp-'))
+  process.env.AGENT_OPS_TASKS_DIR = tasksDir
+  db = createDb(':memory:')
+  app = createApp(db)
+  const b = await json(await post('/api/boards', { name: 'A' }))
+  boardId = b.id
+  const cols = (await json(await app.request(`/api/boards/${boardId}`))).columns
+  const card = await json(await post(`/api/boards/${boardId}/cards`, {
+    title: 'Fix odds feed', columnId: cols[0].id, repo: 'betikake/feed', branch: 'fix/odds',
+    goal: 'Stop dropping ticks', context: 'Ticks vanish under load',
+    acceptance_criteria: 'No dropped ticks', constraints: 'No new deps',
+  }))
+  cardId = card.id
+  const w = await json(await post('/api/workers', { name: 'opencode-1', agent_type: 'opencode' }))
+  workerId = w.id
+})
+
+afterEach(() => {
+  delete process.env.AGENT_OPS_TASKS_DIR
+  delete process.env.AGENT_OPS_MCP_TOKEN
+  rmSync(tasksDir, { recursive: true, force: true })
+})
+
+describe('mcp endpoint', () => {
+  it('lists all 11 tools', async () => {
+    const r = await mcpRequest('tools/list')
+    expect(r.status).toBe(200)
+    const rpc = await parseRpc(r)
+    const names = rpc.result.tools.map((t: any) => t.name).sort()
+    expect(names).toEqual([
+      'add_card_link', 'add_card_note', 'claim_card', 'get_card', 'get_card_prompt',
+      'get_opencode_task', 'list_boards', 'list_cards', 'mark_card_blocked',
+      'mark_card_done', 'update_card_status',
+    ])
+  })
+
+  it('list_boards returns boards', async () => {
+    const { payload } = await callTool('list_boards')
+    expect(payload).toEqual([{ id: boardId, name: 'A' }])
+  })
+
+  it('list_cards filters by column name', async () => {
+    const { payload } = await callTool('list_cards', { board_id: boardId, column: 'backlog' })
+    expect(payload).toHaveLength(1)
+    expect(payload[0]).toMatchObject({
+      id: cardId, title: 'Fix odds feed', column: 'Backlog',
+      repo: 'betikake/feed', prompt_status: 'live',
+    })
+    const empty = await callTool('list_cards', { board_id: boardId, column: 'Done' })
+    expect(empty.payload).toEqual([])
+  })
+
+  it('get_card returns full card with links; unknown id errors', async () => {
+    const { payload } = await callTool('get_card', { card_id: cardId })
+    expect(payload.title).toBe('Fix odds feed')
+    expect(payload.context).toBe('Ticks vanish under load')
+    expect(payload.column).toBe('Backlog')
+    expect(payload.links).toEqual([])
+    const missing = await callTool('get_card', { card_id: 9999 })
+    expect(missing.isError).toBe(true)
+    expect(missing.payload.error).toContain('not found')
+  })
+
+  it('get_card_prompt returns live, frozen, stale', async () => {
+    const live = await callTool('get_card_prompt', { card_id: cardId })
+    expect(live.payload.status).toBe('live')
+    expect(live.payload.rendered).toContain('Fix odds feed')
+    await post(`/api/cards/${cardId}/prompt/freeze`)
+    const frozen = await callTool('get_card_prompt', { card_id: cardId })
+    expect(frozen.payload.status).toBe('frozen')
+    await app.request(`/api/cards/${cardId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ goal: 'Changed goal' }),
+    })
+    const stale = await callTool('get_card_prompt', { card_id: cardId })
+    expect(stale.payload.status).toBe('stale')
+  })
+
+  it('get_opencode_task before and after export', async () => {
+    const before = await callTool('get_opencode_task', { card_id: cardId })
+    expect(before.payload).toEqual({ exists: false })
+    await post(`/api/cards/${cardId}/export/opencode`)
+    const after = await callTool('get_opencode_task', { card_id: cardId })
+    expect(after.payload.exists).toBe(true)
+    expect(after.payload.path).toBe(join(tasksDir, `${cardId}-fix-odds-feed.md`))
+    expect(after.payload.content).toContain('# Fix odds feed')
+  })
+
+  it('claim_card assigns worker and auto-moves Backlog -> In Progress', async () => {
+    const { payload } = await callTool('claim_card', { card_id: cardId, worker_id: workerId })
+    expect(payload.worker.id).toBe(workerId)
+    expect(payload.column).toBe('In Progress')
+  })
+
+  it('claim_card does not move a card outside Backlog/Ready', async () => {
+    await callTool('update_card_status', { card_id: cardId, column: 'Needs Review' })
+    const { payload } = await callTool('claim_card', { card_id: cardId, worker_id: workerId })
+    expect(payload.column).toBe('Needs Review')
+    expect(payload.worker.id).toBe(workerId)
+  })
+
+  it('claim_card refuses reassignment without force, allows with force', async () => {
+    await callTool('claim_card', { card_id: cardId, worker_id: workerId })
+    const w2 = await json(await post('/api/workers', { name: 'opencode-2' }))
+    const refused = await callTool('claim_card', { card_id: cardId, worker_id: w2.id })
+    expect(refused.isError).toBe(true)
+    expect(refused.payload.error).toContain('already claimed')
+    const forced = await callTool('claim_card', { card_id: cardId, worker_id: w2.id, force: true })
+    expect(forced.payload.worker.id).toBe(w2.id)
+  })
+
+  it('update_card_status moves to a named column; unknown column errors', async () => {
+    const { payload } = await callTool('update_card_status', { card_id: cardId, column: 'Done' })
+    expect(payload.column).toBe('Done')
+    const bad = await callTool('update_card_status', { card_id: cardId, column: 'Nope' })
+    expect(bad.isError).toBe(true)
+    expect(bad.payload.error).toContain('not found')
+  })
+
+  it('add_card_note stores a note link', async () => {
+    const { payload } = await callTool('add_card_note', { card_id: cardId, note: 'halfway done' })
+    expect(payload.type).toBe('note')
+    expect(payload.url).toBe('halfway done')
+    const card = await callTool('get_card', { card_id: cardId })
+    expect(card.payload.links).toHaveLength(1)
+  })
+
+  it('add_card_link inserts a typed link with next position', async () => {
+    const first = await callTool('add_card_link', {
+      card_id: cardId, label: 'PR', url: 'https://github.com/x/y/pull/1', type: 'pr',
+    })
+    expect(first.payload).toMatchObject({ label: 'PR', type: 'pr', position: 0 })
+    const second = await callTool('add_card_link', {
+      card_id: cardId, label: 'Doc', url: 'https://example.com',
+    })
+    expect(second.payload).toMatchObject({ label: 'Doc', type: null, position: 1 })
+  })
+
+  it('mark_card_blocked moves to Blocked and records reason', async () => {
+    const { payload } = await callTool('mark_card_blocked', { card_id: cardId, reason: 'missing creds' })
+    expect(payload.column).toBe('Blocked')
+    const note = payload.links.find((l: any) => l.type === 'note')
+    expect(note.url).toBe('Blocked: missing creds')
+  })
+
+  it('mark_card_done moves to Done with optional summary', async () => {
+    const { payload } = await callTool('mark_card_done', { card_id: cardId, summary: 'merged PR #1' })
+    expect(payload.column).toBe('Done')
+    const note = payload.links.find((l: any) => l.type === 'note')
+    expect(note.url).toBe('Done: merged PR #1')
+  })
+
+  it('enforces bearer token when AGENT_OPS_MCP_TOKEN is set', async () => {
+    process.env.AGENT_OPS_MCP_TOKEN = 'sekret'
+    const denied = await mcpRequest('tools/list')
+    expect(denied.status).toBe(401)
+    const wrong = await mcpRequest('tools/list', {}, { authorization: 'Bearer nope' })
+    expect(wrong.status).toBe(401)
+    const allowed = await mcpRequest('tools/list', {}, { authorization: 'Bearer sekret' })
+    expect(allowed.status).toBe(200)
+    const rpc = await parseRpc(allowed)
+    expect(rpc.result.tools.length).toBe(11)
+  })
+})
