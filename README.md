@@ -17,6 +17,25 @@ customizable columns.
 
     npm test
 
+## Export to OpenCode
+
+From a card's detail panel, click **Export to OpenCode** in the prompt section.
+It writes a markdown task file (card title, repo/branch/worker, context,
+acceptance criteria, constraints, links, and the frozen-or-live prompt) to:
+
+    ./opencode-tasks/<card-id>-<slug>.md
+
+Override the output folder with the `AGENT_OPS_TASKS_DIR` env var. The exported
+path is added back to the card as an `opencode-task` artifact link, and a
+copyable command is shown:
+
+    cd <repo-working-dir>
+    opencode
+
+Run that in the target repo, then paste/use the generated task file with your
+agent. Re-exporting overwrites the prior file (after confirmation) and replaces
+the artifact link.
+
 ## Stack
 
 React + Vite + dnd-kit · Hono · better-sqlite3 · Vitest

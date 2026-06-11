@@ -1,4 +1,4 @@
-import type { Board, BoardDetail, Card, CardDetail, CardLink, Column, PromptResponse, Worker } from './types'
+import type { Board, BoardDetail, Card, CardDetail, CardLink, Column, ExportResponse, PromptResponse, Worker } from './types'
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -54,6 +54,13 @@ export const api = {
     update: (id: number, data: Partial<Pick<CardLink, 'label' | 'url' | 'type'>>) =>
       req<CardLink>(`/links/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     remove: (id: number) => req<void>(`/links/${id}`, { method: 'DELETE' }),
+  },
+  export: {
+    opencode: (cardId: number, force = false) =>
+      req<ExportResponse>(`/cards/${cardId}/export/opencode`, {
+        method: 'POST',
+        body: JSON.stringify({ force }),
+      }),
   },
   workers: {
     list: () => req<Worker[]>('/workers'),

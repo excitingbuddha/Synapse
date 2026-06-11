@@ -28,3 +28,4 @@ export interface Worker {
   created_at: string; updated_at: string
 }
 export interface PromptResponse { rendered: string; status: PromptStatus; live?: string }
+export interface ExportResponse { path: string; filename: string; command: string; link: CardLink }

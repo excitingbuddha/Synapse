@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
-import type { BoardDetail, CardDetail, PromptResponse, Worker } from '../types'
+import type { BoardDetail, CardDetail, ExportResponse, PromptResponse, Worker } from '../types'
 import '../detail.css'
 
 interface Props {
@@ -20,6 +20,8 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
   const [prompt, setPrompt] = useState<PromptResponse | null>(null)
   const [showPrompt, setShowPrompt] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [exported, setExported] = useState<ExportResponse | null>(null)
+  const [cmdCopied, setCmdCopied] = useState(false)
 
   const reload = useCallback(async () => {
     setCard(await api.cards.get(cardId))
@@ -58,6 +60,30 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
     if (!url) return
     await api.links.create(cardId, { label, url })
     await reload()
+  }
+
+  async function exportToOpenCode(force = false) {
+    try {
+      const res = await api.export.opencode(cardId, force)
+      setExported(res)
+      await reload()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (msg.includes('already exists')) {
+        if (window.confirm('Task file already exists. Overwrite it?')) {
+          await exportToOpenCode(true)
+        }
+      } else {
+        window.alert(`Export failed: ${msg}`)
+      }
+    }
+  }
+
+  async function copyCommand() {
+    if (!exported) return
+    await navigator.clipboard.writeText(exported.command)
+    setCmdCopied(true)
+    setTimeout(() => setCmdCopied(false), 1500)
   }
 
   async function deleteCard() {
@@ -163,6 +189,7 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
               </>
             )}
             <button onClick={copyPrompt}>{copied ? 'Copied!' : 'Copy'}</button>
+            <button onClick={() => exportToOpenCode()}>Export to OpenCode</button>
           </div>
           {showPrompt && prompt && (
             prompt.status === 'live' ? (
@@ -181,6 +208,14 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
           )}
           {prompt?.status === 'stale' && (
             <p className="stale-note">Card or template changed since freeze. Regenerate to refresh, or keep the frozen text.</p>
+          )}
+          {exported && (
+            <div className="export-result">
+              <p className="muted">Task file written to <code>{exported.path}</code></p>
+              <p>Run OpenCode in the repo, then use the generated task file:</p>
+              <pre className="export-command">{exported.command}</pre>
+              <button onClick={copyCommand}>{cmdCopied ? 'Copied!' : 'Copy command'}</button>
+            </div>
           )}
         </section>
 

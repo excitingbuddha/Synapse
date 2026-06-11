@@ -6,6 +6,7 @@ import { cardsRoutes } from './routes/cards'
 import { promptRoutes } from './routes/prompt'
 import { linksRoutes } from './routes/links'
 import { workersRoutes } from './routes/workers'
+import { exportRoutes } from './routes/export'
 
 export type Env = { Variables: { db: DB } }
 
@@ -21,6 +22,7 @@ export function createApp(db: DB) {
   app.route('/api', promptRoutes())
   app.route('/api', linksRoutes())
   app.route('/api', workersRoutes())
+  app.route('/api', exportRoutes())
   app.onError((err, c) => {
     console.error(err)
     return c.json({ error: 'internal error' }, 500)
