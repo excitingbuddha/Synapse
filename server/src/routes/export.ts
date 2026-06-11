@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import type { Env } from '../app'
 import { buildTaskExport } from '../export'
+import { publish } from '../realtime/publisher'
 
 const bodySchema = z.object({ force: z.boolean().optional() })
 
@@ -47,6 +48,9 @@ export function exportRoutes() {
     const link = db.prepare('SELECT * FROM card_links WHERE id = ?').get(info.lastInsertRowid)
 
     const command = `cd ${task.cwd}\nopencode`
+
+    const card = db.prepare('SELECT board_id FROM cards WHERE id = ?').get(id) as any
+    publish('OpenCodeExported', { boardId: card?.board_id, cardId: id, filename: task.filename, link })
 
     return c.json({ path, filename: task.filename, command, link }, 201)
   })

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { DB } from '../db'
 import { renderPrompt } from '../prompt'
+import { publish } from '../realtime/publisher'
 
 type Result = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -209,6 +210,7 @@ export function registerTools(server: McpServer, db: DB): void {
         const inProgress = findColumn(db, card.board_id, 'In Progress')
         if (inProgress) moveToColumn(db, getCard(db, card_id), inProgress)
       }
+      publish('CardClaimed', { boardId: card.board_id, cardId: card_id, workerId: worker_id })
       return ok(fullCard(db, getCard(db, card_id)))
     }
   )
@@ -225,6 +227,7 @@ export function registerTools(server: McpServer, db: DB): void {
       const col = findColumn(db, card.board_id, column)
       if (!col) return err(`column "${column}" not found on board ${card.board_id}`)
       moveToColumn(db, card, col)
+      publish('CardMoved', { boardId: card.board_id, cardId: card_id, fromColumnId: card.column_id, toColumnId: col.id })
       return ok(fullCard(db, getCard(db, card_id)))
     }
   )
@@ -240,6 +243,7 @@ export function registerTools(server: McpServer, db: DB): void {
       if (!card) return err(`card ${card_id} not found`)
       const link = appendLink(db, card_id, new Date().toISOString(), note, 'note')
       touchCard(db, card_id)
+      publish('CardNoteAdded', { boardId: card.board_id, cardId: card_id, link })
       return ok(link)
     }
   )
@@ -260,6 +264,7 @@ export function registerTools(server: McpServer, db: DB): void {
       if (!card) return err(`card ${card_id} not found`)
       const link = appendLink(db, card_id, label, url, type ?? null)
       touchCard(db, card_id)
+      publish('CardLinkAdded', { boardId: card.board_id, cardId: card_id, link })
       return ok(link)
     }
   )
@@ -277,6 +282,7 @@ export function registerTools(server: McpServer, db: DB): void {
       if (!col) return err(`no "Blocked" column on board ${card.board_id}`)
       moveToColumn(db, card, col)
       appendLink(db, card_id, new Date().toISOString(), `Blocked: ${reason}`, 'note')
+      publish('CardBlocked', { boardId: card.board_id, cardId: card_id, toColumnId: col.id, reason })
       return ok(fullCard(db, getCard(db, card_id)))
     }
   )
@@ -294,6 +300,7 @@ export function registerTools(server: McpServer, db: DB): void {
       if (!col) return err(`no "Done" column on board ${card.board_id}`)
       moveToColumn(db, card, col)
       if (summary) appendLink(db, card_id, new Date().toISOString(), `Done: ${summary}`, 'note')
+      publish('CardCompleted', { boardId: card.board_id, cardId: card_id, toColumnId: col.id })
       return ok(fullCard(db, getCard(db, card_id)))
     }
   )

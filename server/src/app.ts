@@ -9,6 +9,7 @@ import { linksRoutes } from './routes/links'
 import { workersRoutes } from './routes/workers'
 import { exportRoutes } from './routes/export'
 import { buildMcpServer } from './mcp/server'
+import { wsHandler } from './realtime/websocket'
 
 export type Env = { Variables: { db: DB } }
 
@@ -25,6 +26,7 @@ export function createApp(db: DB) {
   app.route('/api', linksRoutes())
   app.route('/api', workersRoutes())
   app.route('/api', exportRoutes())
+  app.get('/ws', wsHandler)
   app.all('/mcp', async (c) => {
     const token = process.env.AGENT_OPS_MCP_TOKEN
     if (token) {

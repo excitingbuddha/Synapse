@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Env } from '../app'
+import { publish } from '../realtime/publisher'
 
 const PRIORITIES = ['low', 'med', 'high', 'urgent'] as const
 
@@ -76,7 +77,9 @@ export function cardsRoutes() {
       d.expected_output ?? '', d.do_not_do ?? '', d.priority ?? 'med',
       d.worker_id ?? null, d.pr_url ?? ''
     )
-    return c.json(db.prepare('SELECT * FROM cards WHERE id = ?').get(info.lastInsertRowid), 201)
+    const created = db.prepare('SELECT * FROM cards WHERE id = ?').get(info.lastInsertRowid) as any
+    publish('CardCreated', { boardId: created.board_id, card: created })
+    return c.json(created, 201)
   })
 
   r.get('/cards/:id', (c) => {
@@ -104,7 +107,9 @@ export function cardsRoutes() {
       UPDATE cards SET ${FIELDS.map((f) => `${f} = ?`).join(', ')}, updated_at = datetime('now')
       WHERE id = ?
     `).run(...FIELDS.map((f) => merged[f]), card.id)
-    return c.json(db.prepare('SELECT * FROM cards WHERE id = ?').get(card.id))
+    const updated = db.prepare('SELECT * FROM cards WHERE id = ?').get(card.id) as any
+    publish('CardUpdated', { boardId: updated.board_id, card: updated })
+    return c.json(updated)
   })
 
   r.post('/cards/:id/move', async (c) => {
@@ -128,7 +133,9 @@ export function cardsRoutes() {
       rows.forEach((x, i) => upd.run(i, x.id))
       if (card.column_id !== body.data.columnId) renumber(db, card.column_id)
     })()
-    return c.json(db.prepare('SELECT * FROM cards WHERE id = ?').get(card.id))
+    const moved = db.prepare('SELECT * FROM cards WHERE id = ?').get(card.id) as any
+    publish('CardMoved', { boardId: moved.board_id, card: moved, fromColumnId: card.column_id })
+    return c.json(moved)
   })
 
   r.delete('/cards/:id', (c) => {
@@ -139,6 +146,7 @@ export function cardsRoutes() {
       db.prepare('DELETE FROM cards WHERE id = ?').run(card.id)
       renumber(db, card.column_id)
     })()
+    publish('CardDeleted', { boardId: card.board_id, cardId: card.id, columnId: card.column_id })
     return c.body(null, 204)
   })
 

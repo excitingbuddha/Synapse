@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Env } from '../app'
 import { renderPrompt } from '../prompt'
+import { publish } from '../realtime/publisher'
 
 const patchSchema = z.object({ promptFrozen: z.string() })
 
@@ -27,9 +28,11 @@ export function promptRoutes() {
     if (card.prompt_frozen !== null && c.req.query('force') !== 'true') {
       return c.json({ error: 'already frozen; use ?force=true to overwrite' }, 409)
     }
+    const wasFrozen = card.prompt_frozen !== null
     const live = renderPrompt(db, card.id)!
     db.prepare('UPDATE cards SET prompt_frozen = ?, prompt_frozen_hash = ? WHERE id = ?')
       .run(live.rendered, live.hash, card.id)
+    publish(wasFrozen ? 'PromptRegenerated' : 'PromptFrozen', { boardId: card.board_id, cardId: card.id })
     return c.json({ rendered: live.rendered, status: 'frozen' })
   })
 
@@ -42,6 +45,7 @@ export function promptRoutes() {
     if (card.prompt_frozen === null) return c.json({ error: 'prompt is not frozen' }, 409)
     db.prepare('UPDATE cards SET prompt_frozen = ? WHERE id = ?')
       .run(body.data.promptFrozen, card.id)
+    publish('CardUpdated', { boardId: card.board_id, cardId: card.id })
     return c.json({ rendered: body.data.promptFrozen, status: 'frozen' })
   })
 
@@ -51,6 +55,7 @@ export function promptRoutes() {
     if (!card) return c.json({ error: 'not found' }, 404)
     db.prepare('UPDATE cards SET prompt_frozen = NULL, prompt_frozen_hash = NULL WHERE id = ?')
       .run(card.id)
+    publish('CardUpdated', { boardId: card.board_id, cardId: card.id })
     return c.body(null, 204)
   })
 

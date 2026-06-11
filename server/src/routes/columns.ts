@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Env } from '../app'
+import { publish } from '../realtime/publisher'
 
 const createSchema = z.object({ name: z.string().min(1) })
 const patchSchema = z.object({
@@ -23,7 +24,9 @@ export function columnsRoutes() {
     const info = db
       .prepare('INSERT INTO columns (board_id, name, position) VALUES (?, ?, ?)')
       .run(c.req.param('id'), body.data.name, max.m + 1)
-    return c.json(db.prepare('SELECT * FROM columns WHERE id = ?').get(info.lastInsertRowid), 201)
+    const col = db.prepare('SELECT * FROM columns WHERE id = ?').get(info.lastInsertRowid) as any
+    publish('ColumnUpdated', { boardId: col.board_id, column: col })
+    return c.json(col, 201)
   })
 
   r.patch('/columns/:id', async (c) => {
@@ -45,7 +48,9 @@ export function columnsRoutes() {
         cols.forEach((x, i) => upd.run(i, x.id))
       }
     })()
-    return c.json(db.prepare('SELECT * FROM columns WHERE id = ?').get(col.id))
+    const updated = db.prepare('SELECT * FROM columns WHERE id = ?').get(col.id) as any
+    publish('ColumnUpdated', { boardId: updated.board_id, column: updated })
+    return c.json(updated)
   })
 
   r.delete('/columns/:id', (c) => {
@@ -57,6 +62,7 @@ export function columnsRoutes() {
       .get(c.req.param('id')) as { n: number }
     if (count.n > 0) return c.json({ error: 'column has cards; move them first' }, 409)
     db.prepare('DELETE FROM columns WHERE id = ?').run(c.req.param('id'))
+    publish('ColumnUpdated', { boardId: (col as any).board_id, columnId: (col as any).id, deleted: true })
     return c.body(null, 204)
   })
 

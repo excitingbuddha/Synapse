@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Env } from '../app'
+import { publish } from '../realtime/publisher'
 
 const createSchema = z.object({
   name: z.string().min(1),
@@ -31,7 +32,9 @@ export function workersRoutes() {
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(d.name, d.agent_type ?? '', d.model ?? '', d.environment ?? '',
       d.default_working_dir ?? '', d.notes ?? '', d.active === false ? 0 : 1)
-    return c.json(c.get('db').prepare('SELECT * FROM workers WHERE id = ?').get(info.lastInsertRowid), 201)
+    const worker = c.get('db').prepare('SELECT * FROM workers WHERE id = ?').get(info.lastInsertRowid)
+    publish('WorkerUpdated', { worker })
+    return c.json(worker, 201)
   })
 
   r.patch('/workers/:id', async (c) => {
@@ -46,11 +49,14 @@ export function workersRoutes() {
       UPDATE workers SET ${FIELDS.map((f) => `${f} = ?`).join(', ')}, active = ?, updated_at = datetime('now')
       WHERE id = ?
     `).run(...FIELDS.map((f) => merged[f]), active, w.id)
-    return c.json(db.prepare('SELECT * FROM workers WHERE id = ?').get(w.id))
+    const worker = db.prepare('SELECT * FROM workers WHERE id = ?').get(w.id)
+    publish('WorkerUpdated', { worker })
+    return c.json(worker)
   })
 
   r.delete('/workers/:id', (c) => {
     c.get('db').prepare('DELETE FROM workers WHERE id = ?').run(c.req.param('id'))
+    publish('WorkerUpdated', { workerId: c.req.param('id'), deleted: true })
     return c.body(null, 204)
   })
 

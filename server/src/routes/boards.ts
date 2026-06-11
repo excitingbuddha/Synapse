@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Env } from '../app'
 import { DEFAULT_COLUMNS, DEFAULT_TEMPLATE } from '../db'
+import { publish } from '../realtime/publisher'
 
 const createSchema = z.object({ name: z.string().min(1) })
 const patchSchema = z.object({
@@ -31,6 +32,7 @@ export function boardsRoutes() {
       DEFAULT_COLUMNS.forEach((name, i) => insertCol.run(info.lastInsertRowid, name, i))
       return db.prepare('SELECT * FROM boards WHERE id = ?').get(info.lastInsertRowid)
     })()
+    publish('BoardUpdated', { boardId: (board as any).id, board })
     return c.json(board, 201)
   })
 
@@ -54,11 +56,15 @@ export function boardsRoutes() {
     db.prepare(
       "UPDATE boards SET name = ?, prompt_template = ?, updated_at = datetime('now') WHERE id = ?"
     ).run(name, prompt_template, c.req.param('id'))
-    return c.json(db.prepare('SELECT * FROM boards WHERE id = ?').get(c.req.param('id')))
+    const board = db.prepare('SELECT * FROM boards WHERE id = ?').get(c.req.param('id'))
+    publish('BoardUpdated', { boardId: (board as any).id, board })
+    return c.json(board)
   })
 
   r.delete('/boards/:id', (c) => {
-    c.get('db').prepare('DELETE FROM boards WHERE id = ?').run(c.req.param('id'))
+    const id = Number(c.req.param('id'))
+    c.get('db').prepare('DELETE FROM boards WHERE id = ?').run(id)
+    publish('BoardUpdated', { boardId: id, deleted: true })
     return c.body(null, 204)
   })
 
