@@ -2,15 +2,23 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import type { Board } from '../types'
+import { useRealtimeEvents, useRealtimeStatus } from '../realtime/useRealtime'
 import '../board.css'
+
+const STATUS_LABEL = { open: 'LIVE', connecting: 'CONNECTING', closed: 'OFFLINE' } as const
 
 export default function TopNav() {
   const [boards, setBoards] = useState<Board[]>([])
   const location = useLocation()
   const boardId = location.pathname.match(/^\/board\/(\d+)/)?.[1]
   const navigate = useNavigate()
+  const status = useRealtimeStatus()
 
   useEffect(() => { api.boards.list().then(setBoards) }, [boardId])
+
+  useRealtimeEvents((event) => {
+    if (event.type === 'BoardUpdated') api.boards.list().then(setBoards)
+  })
 
   async function newBoard() {
     const name = window.prompt('Board name?')
@@ -33,6 +41,10 @@ export default function TopNav() {
       <span className="spacer" />
       {boardId && <Link to={`/board/${boardId}/template`}>Template</Link>}
       <Link to="/workers">Workers</Link>
+      <span className={`live-pill live-${status}`} title={`Realtime: ${status}`}>
+        <span className="live-dot" />
+        {STATUS_LABEL[status]}
+      </span>
     </nav>
   )
 }

@@ -69,11 +69,56 @@ Backlog/Ready cards to In Progress) → `get_card_prompt` → work → `add_card
 Updates land in the same SQLite DB the web UI reads, so the board reflects them on
 its next refresh.
 
+### Verify the connection
+
+```sh
+npm run dev                  # start Agent Workbench (API on 127.0.0.1:3001)
+opencode mcp list            # should show: ✓ agentworkbench connected
+opencode mcp debug agentworkbench   # HTTP response: 200 OK
+```
+
+Or probe the endpoint directly:
+
+```sh
+curl -s -X POST http://127.0.0.1:3001/mcp \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+```
+
+Example prompt to try in OpenCode:
+
+> Use the Agent Workbench MCP server. List my boards, show cards assigned to
+> opencode, claim one ready card, and fetch its prompt.
+
 ### Auth
 
 No auth by default (local only). To require a token, set `AGENT_OPS_MCP_TOKEN`;
 the `/mcp` endpoint then requires `Authorization: Bearer <token>`, which you can
-supply via the `headers` field in the `opencode.json` MCP config.
+supply via the `headers` field in the `opencode.json` MCP config:
+
+```jsonc
+"agentworkbench": {
+  "type": "remote",
+  "url": "http://127.0.0.1:3001/mcp",
+  "headers": { "Authorization": "Bearer {env:AGENT_OPS_MCP_TOKEN}" },
+  "enabled": true
+}
+```
+
+## Realtime updates
+
+The server exposes a WebSocket endpoint at `/ws`. Every REST write and MCP
+write tool publishes a typed event envelope (`{type, timestamp, payload}`)
+to all connected clients — e.g. `CardCreated`, `CardMoved`, `CardClaimed`,
+`WorkerUpdated`, `PromptFrozen`. The web UI subscribes and refetches board
+data (debounced) when an event for the current board arrives, so changes
+made by agents over MCP appear without a manual refresh.
+
+The connection status pill in the top nav shows LIVE / CONNECTING / OFFLINE.
+Clients reconnect automatically with exponential backoff; the server pings
+every 30s and drops connections that miss a heartbeat. Everything is
+in-memory — no external broker required.
 
 ## Stack
 

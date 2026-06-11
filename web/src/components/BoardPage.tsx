@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
   type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core'
 import { api } from '../api'
+import { useRealtimeEvents } from '../realtime/useRealtime'
 import type { BoardDetail, Card, Worker } from '../types'
 import ColumnLane from './ColumnLane'
 import CardItem from './CardItem'
@@ -28,6 +29,22 @@ export default function BoardPage() {
   }, [id])
 
   useEffect(() => { reload() }, [reload])
+
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (reloadTimer.current) clearTimeout(reloadTimer.current)
+  }, [])
+
+  useRealtimeEvents((event) => {
+    const boardId = event.payload?.boardId
+    if (event.type === 'WorkerUpdated' || boardId === id) {
+      if (reloadTimer.current) return
+      reloadTimer.current = setTimeout(() => {
+        reloadTimer.current = null
+        reload()
+      }, 150)
+    }
+  })
 
   function onDragStart(e: DragStartEvent) {
     setActiveCard(cards.find((c) => c.id === e.active.id) ?? null)
