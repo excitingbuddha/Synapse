@@ -34,7 +34,7 @@ export default function ColumnLane({ column, cards, workers, onAddCard, onOpenCa
   }
 
   return (
-    <div className="column" ref={setNodeRef}>
+    <div className="column" data-status={column.name.toLowerCase()} ref={setNodeRef}>
       <header>
         <h2 onDoubleClick={rename}>{column.name}</h2>
         <span className="count">{cards.length}</span>

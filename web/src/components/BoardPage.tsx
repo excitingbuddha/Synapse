@@ -93,8 +93,41 @@ export default function BoardPage() {
 
   if (!board) return null
 
+  const columnByName = (name: string) =>
+    board.columns.find((c) => c.name.toLowerCase() === name)
+  const doneCol = columnByName('done')
+  const blockedCol = columnByName('blocked')
+  const today = new Date().toISOString().slice(0, 10)
+  const metrics = {
+    active: cards.filter((c) => c.column_id !== doneCol?.id).length,
+    blocked: blockedCol ? cards.filter((c) => c.column_id === blockedCol.id).length : 0,
+    workersOnline: workers.filter((w) => w.active === 1).length,
+    doneToday: doneCol
+      ? cards.filter((c) => c.column_id === doneCol.id && c.updated_at.slice(0, 10) === today).length
+      : 0,
+  }
+
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+      <div className="board-page">
+      <div className="metrics">
+        <div className="metric-tile">
+          <span className="metric-label">Active Cards</span>
+          <span className="metric-value blue">{metrics.active}</span>
+        </div>
+        <div className="metric-tile">
+          <span className="metric-label">Blocked</span>
+          <span className={`metric-value ${metrics.blocked > 0 ? 'red' : ''}`}>{metrics.blocked}</span>
+        </div>
+        <div className="metric-tile">
+          <span className="metric-label">Workers Online</span>
+          <span className="metric-value teal">{metrics.workersOnline}</span>
+        </div>
+        <div className="metric-tile">
+          <span className="metric-label">Completed Today</span>
+          <span className="metric-value green">{metrics.doneToday}</span>
+        </div>
+      </div>
       <div className="board">
         {board.columns.map((col) => (
           <ColumnLane
@@ -118,6 +151,7 @@ export default function BoardPage() {
         >
           + Add column
         </button>
+      </div>
       </div>
       <DragOverlay>
         {activeCard && <CardItem card={activeCard} workers={workers} overlay />}

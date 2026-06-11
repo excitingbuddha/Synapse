@@ -106,118 +106,141 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
           <button className="ghost" onClick={onClose}>✕</button>
         </header>
 
-        <div className="field-row">
-          <label>Column
-            <select
-              value={card.column_id}
-              onChange={(e) => api.cards.move(cardId, Number(e.target.value), 0).then(reload)}
-            >
-              {board.columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-          <label>Priority
-            <select value={card.priority} onChange={(e) => save('priority', e.target.value)}>
-              {['low', 'med', 'high', 'urgent'].map((p) => <option key={p}>{p}</option>)}
-            </select>
-          </label>
-          <label>Worker
-            <select
-              value={card.worker_id ?? ''}
-              onChange={(e) => save('worker_id', e.target.value ? Number(e.target.value) : null)}
-            >
-              <option value="">—</option>
-              {workers.filter((w) => w.active === 1).map((w) => (
-                <option key={w.id} value={w.id}>{w.name}</option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <details className="drawer-section" open>
+          <summary>Overview</summary>
+          <div className="drawer-section-body">
+            <div className="field-row">
+              <label>Column
+                <select
+                  value={card.column_id}
+                  onChange={(e) => api.cards.move(cardId, Number(e.target.value), 0).then(reload)}
+                >
+                  {board.columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </label>
+              <label>Priority
+                <select value={card.priority} onChange={(e) => save('priority', e.target.value)}>
+                  {['low', 'med', 'high', 'urgent'].map((p) => <option key={p}>{p}</option>)}
+                </select>
+              </label>
+              <label>Worker
+                <select
+                  value={card.worker_id ?? ''}
+                  onChange={(e) => save('worker_id', e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">—</option>
+                  {workers.filter((w) => w.active === 1).map((w) => (
+                    <option key={w.id} value={w.id}>{w.name}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="field-row">
+              <label>Repo
+                <input defaultValue={card.repo}
+                  onBlur={(e) => e.target.value !== card.repo && save('repo', e.target.value)} />
+              </label>
+              <label>Branch
+                <input defaultValue={card.branch}
+                  onBlur={(e) => e.target.value !== card.branch && save('branch', e.target.value)} />
+              </label>
+            </div>
+            <label className="field">PR URL
+              <input defaultValue={card.pr_url}
+                onBlur={(e) => e.target.value !== card.pr_url && save('pr_url', e.target.value)} />
+            </label>
+          </div>
+        </details>
 
-        <div className="field-row">
-          <label>Repo
-            <input defaultValue={card.repo}
-              onBlur={(e) => e.target.value !== card.repo && save('repo', e.target.value)} />
-          </label>
-          <label>Branch
-            <input defaultValue={card.branch}
-              onBlur={(e) => e.target.value !== card.branch && save('branch', e.target.value)} />
-          </label>
-        </div>
-
-        <label className="field">PR URL
-          <input defaultValue={card.pr_url}
-            onBlur={(e) => e.target.value !== card.pr_url && save('pr_url', e.target.value)} />
-        </label>
-
-        {TEXT_FIELDS.map(([field, label]) => (
-          <label className="field" key={field}>{label}
-            <textarea
-              defaultValue={card[field]}
-              rows={3}
-              onBlur={(e) => e.target.value !== card[field] && save(field, e.target.value)}
-            />
-          </label>
-        ))}
-
-        <section className="links">
-          <h3>Links <button className="ghost" onClick={addLink}>+ add</button></h3>
-          <ul>
-            {card.links.map((l) => (
-              <li key={l.id}>
-                <a href={l.url} target="_blank" rel="noreferrer">{l.label}</a>
-                {l.type && <span className="chip">{l.type}</span>}
-                <button className="ghost" onClick={() => api.links.remove(l.id).then(reload)}>×</button>
-              </li>
+        <details className="drawer-section" open>
+          <summary>Task Brief</summary>
+          <div className="drawer-section-body">
+            {TEXT_FIELDS.map(([field, label]) => (
+              <label className="field" key={field}>{label}
+                <textarea
+                  defaultValue={card[field]}
+                  rows={3}
+                  onBlur={(e) => e.target.value !== card[field] && save(field, e.target.value)}
+                />
+              </label>
             ))}
-          </ul>
-        </section>
+          </div>
+        </details>
 
-        <section className="prompt">
-          <h3>
+        <details className="drawer-section links" open>
+          <summary>Links &amp; Notes ({card.links.length})</summary>
+          <div className="drawer-section-body">
+            <ul>
+              {card.links.map((l) => (
+                <li key={l.id}>
+                  <a href={l.url} target="_blank" rel="noreferrer">{l.label}</a>
+                  {l.type && <span className="chip">{l.type}</span>}
+                  <button className="ghost" onClick={() => api.links.remove(l.id).then(reload)}>×</button>
+                </li>
+              ))}
+            </ul>
+            <div className="section-actions">
+              <button onClick={addLink}>+ Add link</button>
+            </div>
+          </div>
+        </details>
+
+        <details className="drawer-section prompt" open>
+          <summary>
             Prompt
             {prompt && <span className={`badge prompt-${prompt.status}`}>{prompt.status}</span>}
-          </h3>
-          <div className="prompt-actions">
-            <button onClick={() => setShowPrompt(!showPrompt)}>
-              {showPrompt ? 'Hide' : 'Generate Preview'}
-            </button>
-            {prompt?.status === 'live' && <button onClick={() => freeze()}>Freeze</button>}
-            {prompt && prompt.status !== 'live' && (
-              <>
-                <button onClick={() => freeze(true)}>Regenerate</button>
-                <button onClick={() => api.prompt.unfreeze(cardId).then(reload)}>Unfreeze</button>
-              </>
-            )}
-            <button onClick={copyPrompt}>{copied ? 'Copied!' : 'Copy'}</button>
-            <button onClick={() => exportToOpenCode()}>Export to OpenCode</button>
-          </div>
-          {showPrompt && prompt && (
-            prompt.status === 'live' ? (
-              <pre className="prompt-preview">{prompt.rendered}</pre>
-            ) : (
-              <textarea
-                className="prompt-editor"
-                defaultValue={prompt.rendered}
-                rows={16}
-                onBlur={(e) =>
-                  e.target.value !== prompt.rendered &&
-                  api.prompt.update(cardId, e.target.value).then(reload)
-                }
-              />
-            )
-          )}
-          {prompt?.status === 'stale' && (
-            <p className="stale-note">Card or template changed since freeze. Regenerate to refresh, or keep the frozen text.</p>
-          )}
-          {exported && (
-            <div className="export-result">
-              <p className="muted">Task file written to <code>{exported.path}</code></p>
-              <p>Run OpenCode in the repo, then use the generated task file:</p>
-              <pre className="export-command">{exported.command}</pre>
-              <button onClick={copyCommand}>{cmdCopied ? 'Copied!' : 'Copy command'}</button>
+          </summary>
+          <div className="drawer-section-body">
+            <div className="prompt-actions">
+              <button onClick={() => setShowPrompt(!showPrompt)}>
+                {showPrompt ? 'Hide' : 'Generate Preview'}
+              </button>
+              {prompt?.status === 'live' && <button onClick={() => freeze()}>Freeze</button>}
+              {prompt && prompt.status !== 'live' && (
+                <>
+                  <button onClick={() => freeze(true)}>Regenerate</button>
+                  <button onClick={() => api.prompt.unfreeze(cardId).then(reload)}>Unfreeze</button>
+                </>
+              )}
+              <button onClick={copyPrompt}>{copied ? 'Copied!' : 'Copy'}</button>
             </div>
-          )}
-        </section>
+            {showPrompt && prompt && (
+              prompt.status === 'live' ? (
+                <pre className="prompt-preview">{prompt.rendered}</pre>
+              ) : (
+                <textarea
+                  className="prompt-editor"
+                  defaultValue={prompt.rendered}
+                  rows={16}
+                  onBlur={(e) =>
+                    e.target.value !== prompt.rendered &&
+                    api.prompt.update(cardId, e.target.value).then(reload)
+                  }
+                />
+              )
+            )}
+            {prompt?.status === 'stale' && (
+              <p className="stale-note">Card or template changed since freeze. Regenerate to refresh, or keep the frozen text.</p>
+            )}
+          </div>
+        </details>
+
+        <details className="drawer-section" open>
+          <summary>OpenCode Export</summary>
+          <div className="drawer-section-body">
+            <div className="section-actions">
+              <button onClick={() => exportToOpenCode()}>Export to OpenCode</button>
+            </div>
+            {exported && (
+              <div className="export-result">
+                <p className="muted">Task file written to <code>{exported.path}</code></p>
+                <p>Run OpenCode in the repo, then use the generated task file:</p>
+                <pre className="export-command">{exported.command}</pre>
+                <button onClick={copyCommand}>{cmdCopied ? 'Copied!' : 'Copy command'}</button>
+              </div>
+            )}
+          </div>
+        </details>
 
         <footer>
           <span className="muted">Updated {card.updated_at}</span>

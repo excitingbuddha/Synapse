@@ -1,10 +1,63 @@
 * { box-sizing: border-box; margin: 0; }
 :root {
-  --bg: #f4f5f7; --surface: #fff; --border: #dfe1e6;
-  --text: #172b4d; --muted: #6b778c; --accent: #0052cc;
-  --low: #6b778c; --med: #0052cc; --high: #ff8b00; --urgent: #de350b;
+  --bg: #0B1220;
+  --surface-1: #111827;
+  --surface-2: #172033;
+  --surface-3: #1E293B;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-soft: rgba(255, 255, 255, 0.05);
+  --text: #F8FAFC;
+  --text-2: #94A3B8;
+  --muted: #64748B;
+
+  --green: #22C55E;
+  --blue: #3B82F6;
+  --purple: #A855F7;
+  --amber: #F59E0B;
+  --red: #EF4444;
+  --teal: #14B8A6;
+  --gray: #64748B;
+
+  --accent: var(--blue);
+  --low: var(--gray); --med: var(--blue); --high: var(--amber); --urgent: var(--red);
+
+  --radius-card: 12px;
+  --radius-panel: 16px;
+  --shadow-panel: 0 4px 20px rgba(0, 0, 0, 0.4);
+  --shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background: var(--bg); color: var(--text); }
+html { color-scheme: dark; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg);
+  background-image:
+    radial-gradient(1200px 500px at 15% -10%, rgba(59, 130, 246, 0.08), transparent 60%),
+    radial-gradient(1000px 400px at 90% -10%, rgba(168, 85, 247, 0.06), transparent 60%);
+  background-attachment: fixed;
+  color: var(--text);
+}
 button { cursor: pointer; font: inherit; }
 input, textarea, select { font: inherit; }
+a { color: var(--text-2); text-decoration: none; transition: color 150ms; }
+a:hover { color: var(--text); }
+
+button.primary, .btn {
+  background: var(--surface-3); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px;
+  transition: background 150ms, border-color 150ms;
+}
+button.primary:hover, .btn:hover { background: #243049; border-color: rgba(255,255,255,0.15); }
+
+select, input:not([type="checkbox"]), textarea {
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+}
+select:focus, input:focus, textarea:focus {
+  outline: none; border-color: rgba(59, 130, 246, 0.5);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.10); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.18); }

@@ -1,16 +1,43 @@
 .settings-page { padding: 24px; max-width: 1100px; }
-.settings-page h1 { font-size: 20px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center; }
-.settings-page h1 button { font-size: 13px; border: 1px solid var(--border);
-  background: var(--surface); border-radius: 4px; padding: 4px 10px; }
-.settings-page table { width: 100%; border-collapse: collapse; background: var(--surface);
-  border: 1px solid var(--border); border-radius: 6px; }
-.settings-page th, .settings-page td { padding: 6px 8px; text-align: left;
-  border-bottom: 1px solid var(--border); font-size: 13px; }
+.settings-page h1 {
+  font-size: 20px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center;
+}
+.settings-page h1 button {
+  font-size: 13px; border: 1px solid var(--border);
+  background: var(--surface-3); color: var(--text); border-radius: 8px; padding: 5px 12px;
+  transition: background 150ms;
+}
+.settings-page h1 button:hover { background: #243049; }
+.settings-page table {
+  width: 100%; border-collapse: collapse;
+  background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 12px;
+  overflow: hidden; box-shadow: var(--shadow-panel);
+}
+.settings-page th, .settings-page td {
+  padding: 8px 10px; text-align: left;
+  border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.settings-page th {
+  font-size: 11px; font-weight: 600; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--muted);
+  background: var(--surface-2);
+}
 .settings-page td input[type="text"], .settings-page td input:not([type]) {
-  width: 100%; border: 1px solid transparent; border-radius: 4px; padding: 4px; }
-.settings-page td input:not([type="checkbox"]):focus { border-color: var(--accent); outline: none; }
-tr.inactive { opacity: 0.5; }
-.template-editor { width: 100%; font-family: ui-monospace, monospace; font-size: 13px;
-  border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
-.settings-page code { background: #ebecf0; border-radius: 3px; padding: 1px 5px;
-  margin-right: 4px; font-size: 12px; }
+  width: 100%; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px;
+  background: transparent; color: var(--text);
+}
+.settings-page td input:not([type="checkbox"]):focus {
+  border-color: rgba(59, 130, 246, 0.5); outline: none; background: var(--surface-2);
+}
+tr.inactive { opacity: 0.45; }
+.template-editor {
+  width: 100%; font-family: ui-monospace, monospace; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+  background: var(--surface-1); color: var(--text);
+}
+.settings-page code {
+  background: var(--surface-3); border: 1px solid var(--border-soft);
+  border-radius: 4px; padding: 1px 6px;
+  margin-right: 4px; font-size: 12px; color: #93C5FD;
+}
