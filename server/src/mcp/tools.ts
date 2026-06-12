@@ -263,7 +263,12 @@ export function registerTools(server: McpServer, db: DB): void {
       const card = getCard(db, card_id)
       if (!card) return err(`card ${card_id} not found`)
       const link = appendLink(db, card_id, label, url, type ?? null)
-      touchCard(db, card_id)
+      const isPr = type === 'pr' || /\/pull\/\d+/.test(url)
+      if (isPr) {
+        db.prepare(`UPDATE cards SET pr_url = ?, updated_at = datetime('now') WHERE id = ?`).run(url, card_id)
+      } else {
+        touchCard(db, card_id)
+      }
       publish('CardLinkAdded', { boardId: card.board_id, cardId: card_id, link })
       return ok(link)
     }
@@ -291,14 +296,29 @@ export function registerTools(server: McpServer, db: DB): void {
     'mark_card_done',
     {
       description: 'Move a card to the Done column and optionally record a summary note.',
-      inputSchema: { card_id: z.number().int(), summary: z.string().optional() },
+      inputSchema: {
+        card_id: z.number().int(),
+        summary: z.string().optional(),
+        repo: z.string().optional(),
+        branch: z.string().optional(),
+        pr_url: z.string().optional(),
+      },
     },
-    async ({ card_id, summary }) => {
+    async ({ card_id, summary, repo, branch, pr_url }) => {
       const card = getCard(db, card_id)
       if (!card) return err(`card ${card_id} not found`)
       const col = findColumn(db, card.board_id, 'Done')
       if (!col) return err(`no "Done" column on board ${card.board_id}`)
       moveToColumn(db, card, col)
+      const fields: string[] = []
+      const values: any[] = []
+      if (repo !== undefined) { fields.push('repo = ?'); values.push(repo) }
+      if (branch !== undefined) { fields.push('branch = ?'); values.push(branch) }
+      if (pr_url !== undefined) { fields.push('pr_url = ?'); values.push(pr_url) }
+      if (fields.length) {
+        db.prepare(`UPDATE cards SET ${fields.join(', ')}, updated_at = datetime('now') WHERE id = ?`)
+          .run(...values, card_id)
+      }
       if (summary) appendLink(db, card_id, new Date().toISOString(), `Done: ${summary}`, 'note')
       publish('CardCompleted', { boardId: card.board_id, cardId: card_id, toColumnId: col.id })
       return ok(fullCard(db, getCard(db, card_id)))

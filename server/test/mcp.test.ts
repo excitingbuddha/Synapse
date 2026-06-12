@@ -197,6 +197,26 @@ describe('mcp endpoint', () => {
     expect(second.payload).toMatchObject({ label: 'Doc', type: null, position: 1 })
   })
 
+  it('add_card_link sets card.pr_url when the link is a PR', async () => {
+    await callTool('add_card_link', {
+      card_id: cardId, label: 'PR', url: 'https://github.com/x/y/pull/7', type: 'pr',
+    })
+    const byType = await callTool('get_card', { card_id: cardId })
+    expect(byType.payload.pr_url).toBe('https://github.com/x/y/pull/7')
+
+    await callTool('add_card_link', {
+      card_id: cardId, label: 'PR2', url: 'https://github.com/a/b/pull/99',
+    })
+    const byUrl = await callTool('get_card', { card_id: cardId })
+    expect(byUrl.payload.pr_url).toBe('https://github.com/a/b/pull/99')
+
+    await callTool('add_card_link', {
+      card_id: cardId, label: 'Doc', url: 'https://example.com/spec',
+    })
+    const unchanged = await callTool('get_card', { card_id: cardId })
+    expect(unchanged.payload.pr_url).toBe('https://github.com/a/b/pull/99')
+  })
+
   it('mark_card_blocked moves to Blocked and records reason', async () => {
     const { payload } = await callTool('mark_card_blocked', { card_id: cardId, reason: 'missing creds' })
     expect(payload.column).toBe('Blocked')
@@ -209,6 +229,17 @@ describe('mcp endpoint', () => {
     expect(payload.column).toBe('Done')
     const note = payload.links.find((l: any) => l.type === 'note')
     expect(note.url).toBe('Done: merged PR #1')
+  })
+
+  it('mark_card_done persists repo/branch/pr_url', async () => {
+    const { payload } = await callTool('mark_card_done', {
+      card_id: cardId, summary: 'shipped',
+      repo: 'betikake/agent-ops', branch: 'feat/x', pr_url: 'https://github.com/betikake/agent-ops/pull/42',
+    })
+    expect(payload.column).toBe('Done')
+    expect(payload.repo).toBe('betikake/agent-ops')
+    expect(payload.branch).toBe('feat/x')
+    expect(payload.pr_url).toBe('https://github.com/betikake/agent-ops/pull/42')
   })
 
   it('enforces bearer token when SYNAPSE_MCP_TOKEN is set', async () => {

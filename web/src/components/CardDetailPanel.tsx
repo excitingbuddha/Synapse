@@ -22,6 +22,8 @@ const TEXT_FIELDS = [
   ['constraints', 'Constraints'], ['expected_output', 'Expected Output'], ['do_not_do', 'Do NOT'],
 ] as const
 
+const isHttpUrl = (s: string) => /^https?:\/\//i.test(s.trim())
+
 export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, board, workers, onClose, onCreated, onOpenCard }: Props) {
   const isCreate = cardIdProp === undefined
   const [cardId, setCardId] = useState<number | undefined>(cardIdProp)
@@ -255,7 +257,13 @@ export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, bo
             <ul>
               {card.links.map((l) => (
                 <li key={l.id}>
-                  <a href={l.url} target="_blank" rel="noreferrer">{l.label}</a>
+                  {l.type === 'note' ? (
+                    <span className="note-text">{l.url}</span>
+                  ) : isHttpUrl(l.url) ? (
+                    <a href={l.url} target="_blank" rel="noreferrer">{l.label}</a>
+                  ) : (
+                    <span className="note-text">{l.label}</span>
+                  )}
                   {l.type && <span className="chip">{l.type}</span>}
                   <button className="ghost" onClick={() => api.links.remove(l.id).then(reload)}>×</button>
                 </li>
