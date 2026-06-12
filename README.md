@@ -200,6 +200,15 @@ Agents poll `get_open_questions` to wait for a reply and read it back via
 intent-derived: providing an answer marks it answered, dismissing closes it
 without an answer, and reopening clears the prior answer so it surfaces again.
 
+### Notifications
+
+When an agent asks a question or requests a review, a bell in the top nav
+shows an unread count for the current board. The dropdown lists open
+requests (card, requesting agent, type, time); clicking one opens the card.
+Items disappear automatically when the request is answered, resolved, or
+dismissed. Unread state is stored locally in the browser. The list is served
+by `GET /api/boards/:id/questions?status=open`.
+
 ### Verify the connection
 
 ```sh
