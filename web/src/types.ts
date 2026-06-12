@@ -18,6 +18,8 @@ export interface CardQuestion {
   updated_at: string
 }
 
+export type BoardQuestion = CardQuestion & { card_title?: string }
+
 export interface CardChild {
   id: number
   title: string

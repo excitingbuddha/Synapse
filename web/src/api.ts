@@ -1,4 +1,4 @@
-import type { Board, BoardDetail, Card, CardDetail, CardLink, CardQuestion, Column, ExportResponse, PromptResponse, QuestionStatus, Worker } from './types'
+import type { Board, BoardDetail, BoardQuestion, Card, CardDetail, CardLink, CardQuestion, Column, ExportResponse, PromptResponse, QuestionStatus, ReviewResolution, Worker } from './types'
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -71,6 +71,7 @@ export const api = {
   },
   questions: {
     list: (cardId: number) => req<CardQuestion[]>(`/cards/${cardId}/questions`),
+    openForBoard: (boardId: number) => req<BoardQuestion[]>(`/boards/${boardId}/questions?status=open`),
     create: (cardId: number, data: { question: string; context?: string; asked_by?: string }) =>
       req<CardQuestion>(`/cards/${cardId}/questions`, {
         method: 'POST',
