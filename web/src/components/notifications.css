@@ -1,0 +1,92 @@
+.notification-bell {
+  position: relative;
+}
+
+.bell-button {
+  position: relative;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px 6px;
+}
+
+.bell-badge {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  background: var(--amber, #d97706);
+  color: #fff;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 5px;
+  font-weight: 700;
+}
+
+.bell-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 320px;
+  max-height: 400px;
+  overflow-y: auto;
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #ddd);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  z-index: 100;
+}
+
+.bell-empty {
+  padding: 16px;
+  text-align: center;
+  color: var(--muted, #888);
+  font-size: 13px;
+}
+
+.bell-item {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border, #eee);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.bell-item:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.bell-item:last-child {
+  border-bottom: none;
+}
+
+.bell-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bell-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #222);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bell-item-id {
+  color: var(--muted, #888);
+  font-weight: 400;
+}
+
+.bell-item-meta {
+  font-size: 11px;
+  color: var(--muted, #888);
+}

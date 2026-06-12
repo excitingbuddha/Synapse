@@ -4,6 +4,7 @@ import { api } from '../api'
 import type { Board } from '../types'
 import { useRealtimeEvents, useRealtimeStatus } from '../realtime/useRealtime'
 import Dialog from './Dialog'
+import { NotificationBell } from './NotificationBell'
 import '../board.css'
 
 const STATUS_LABEL = { open: 'LIVE', connecting: 'CONNECTING', closed: 'OFFLINE' } as const
@@ -43,6 +44,7 @@ export default function TopNav() {
       </select>
       <button onClick={() => setCreating(true)}>+ New board</button>
       <span className="spacer" />
+      <NotificationBell boardId={boardId ? Number(boardId) : null} />
       {boardId && <Link to={`/board/${boardId}/template`}>Template</Link>}
       <Link to="/workers">Workers</Link>
       <span className={`live-pill live-${status}`} title={`Realtime: ${status}`}>
