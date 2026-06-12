@@ -90,6 +90,15 @@ describe('workers', () => {
     expect(body.created).toBe(false)
     expect(body.worker.id).toBe(Number(a.lastInsertRowid))
   })
+
+  it('lists active workers first, then most recently active', async () => {
+    db.prepare("INSERT INTO workers(name, active, updated_at) VALUES('old-active', 1, '2020-01-01 00:00:00')").run()
+    db.prepare("INSERT INTO workers(name, active, updated_at) VALUES('new-active', 1, '2024-01-01 00:00:00')").run()
+    db.prepare("INSERT INTO workers(name, active, updated_at) VALUES('idle', 0, '2025-01-01 00:00:00')").run()
+
+    const list = await json(await app.request('/api/workers'))
+    expect(list.map((w: any) => w.name)).toEqual(['new-active', 'old-active', 'idle'])
+  })
 })
 
 describe('links', () => {

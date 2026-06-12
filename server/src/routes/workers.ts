@@ -59,7 +59,11 @@ export function workersRoutes() {
   const r = new Hono<Env>()
 
   r.get('/workers', (c) =>
-    c.json(c.get('db').prepare('SELECT * FROM workers ORDER BY name').all())
+    c.json(
+      c.get('db')
+        .prepare("SELECT * FROM workers ORDER BY active DESC, updated_at DESC, name")
+        .all()
+    )
   )
 
   r.post('/workers', async (c) => {
