@@ -133,3 +133,10 @@
   transition: background 150ms;
 }
 .danger:hover { background: rgba(239, 68, 68, 0.1); }
+
+.create-hint { font-size: 13px; line-height: 1.5; padding: 8px 0; }
+.link-form { display: flex; flex-direction: column; gap: 6px; }
+.link-form input {
+  background: var(--surface-3); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 10px; color: var(--text); font-size: 13px;
+}

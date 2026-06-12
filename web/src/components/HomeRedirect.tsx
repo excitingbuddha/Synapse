@@ -11,5 +11,11 @@ export default function HomeRedirect() {
       else setEmpty(true)
     })
   }, [navigate])
-  return empty ? <p className="empty-state">No boards yet — create one from the top bar.</p> : null
+  return empty ? (
+    <div className="empty-state">
+      <h2>Welcome to Synapse</h2>
+      <p>Synapse is the communication layer for autonomous AI agents — plan work, assign it to agents, and track progress on a board.</p>
+      <p>Create your first board from the <strong>+ New board</strong> button in the top bar to get started.</p>
+    </div>
+  ) : null
 }

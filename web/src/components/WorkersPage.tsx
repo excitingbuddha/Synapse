@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { Worker } from '../types'
+import Dialog from './Dialog'
+import ConfirmDialog from './ConfirmDialog'
 import '../settings.css'
 
 const FIELDS = [
@@ -10,19 +12,59 @@ const FIELDS = [
 
 export default function WorkersPage() {
   const [workers, setWorkers] = useState<Worker[]>([])
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const [deleting, setDeleting] = useState<Worker | null>(null)
   const reload = () => api.workers.list().then(setWorkers)
   useEffect(() => { reload() }, [])
 
   async function add() {
-    const name = window.prompt('Worker name?')
-    if (!name) return
-    await api.workers.create({ name })
+    if (!name.trim()) return
+    await api.workers.create({ name: name.trim() })
+    setName('')
+    setAdding(false)
     reload()
+  }
+
+  if (workers.length === 0) {
+    return (
+      <div className="settings-page">
+        <h1>Workers <button onClick={() => setAdding(true)}>+ Add worker</button></h1>
+        <div className="empty-state">
+          <h2>No agents yet</h2>
+          <p>Add a worker to assign tasks to an AI agent (OpenCode, Claude, GPT, Gemini) and track who is doing what.</p>
+          <button className="dialog-primary" onClick={() => setAdding(true)}>+ Add your first worker</button>
+        </div>
+        {adding && (
+          <Dialog
+            title="New worker"
+            onClose={() => { setAdding(false); setName('') }}
+            footer={
+              <>
+                <button onClick={() => { setAdding(false); setName('') }}>Cancel</button>
+                <button className="dialog-primary" onClick={add} disabled={!name.trim()}>Create</button>
+              </>
+            }
+          >
+            <label className="field">
+              <span>Worker name</span>
+              <input
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') add() }}
+                placeholder="e.g. opencode-1"
+              />
+            </label>
+          </Dialog>
+        )}
+      </div>
+    )
   }
 
   return (
     <div className="settings-page">
-      <h1>Workers <button onClick={add}>+ Add worker</button></h1>
+      <h1>Workers <button onClick={() => setAdding(true)}>+ Add worker</button></h1>
       <table>
         <thead>
           <tr>{FIELDS.map(([, l]) => <th key={l}>{l}</th>)}<th>Active</th><th /></tr>
@@ -44,13 +86,45 @@ export default function WorkersPage() {
                   onChange={(e) => api.workers.update(w.id, { active: e.target.checked }).then(reload)} />
               </td>
               <td>
-                <button className="ghost" onClick={() =>
-                  window.confirm(`Delete ${w.name}?`) && api.workers.remove(w.id).then(reload)}>×</button>
+                <button className="ghost" onClick={() => setDeleting(w)}>×</button>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {adding && (
+        <Dialog
+          title="New worker"
+          onClose={() => { setAdding(false); setName('') }}
+          footer={
+            <>
+              <button onClick={() => { setAdding(false); setName('') }}>Cancel</button>
+              <button className="dialog-primary" onClick={add} disabled={!name.trim()}>Create</button>
+            </>
+          }
+        >
+          <label className="field">
+            <span>Worker name</span>
+            <input
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') add() }}
+              placeholder="e.g. opencode-1"
+            />
+          </label>
+        </Dialog>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete worker"
+          message={`Delete ${deleting.name}?`}
+          confirmLabel="Delete"
+          danger
+          onConfirm={() => { api.workers.remove(deleting.id).then(reload); setDeleting(null) }}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
     </div>
   )
 }
