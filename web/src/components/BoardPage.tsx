@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
   type DragEndEvent, type DragStartEvent,
@@ -28,6 +28,7 @@ export default function BoardPage() {
   const [workers, setWorkers] = useState<Worker[]>([])
   const [activeCard, setActiveCard] = useState<Card | null>(null)
   const [openCardId, setOpenCardId] = useState<number | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
   const [createColumnId, setCreateColumnId] = useState<number | null>(null)
   const [importing, setImporting] = useState(false)
   const [view, setView] = useState<'build' | 'plan'>('build')
@@ -40,6 +41,15 @@ export default function BoardPage() {
   }, [id])
 
   useEffect(() => { reload() }, [reload])
+
+  useEffect(() => {
+    const cardParam = searchParams.get('card')
+    if (cardParam) {
+      const cardId = Number(cardParam)
+      if (Number.isFinite(cardId)) setOpenCardId(cardId)
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => {
