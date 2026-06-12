@@ -52,6 +52,11 @@ export default function CardItem({ card, workers, onOpen, overlay }: Props) {
       <div className="card-meta">
         {card.repo && <span className="repo">{card.repo}</span>}
         <span className={`badge ${card.priority}`}>{card.priority}</span>
+        {card.open_question_count ? (
+          <span className="badge needs-input" title="Needs Human Input">
+            ❓ {card.open_question_count}
+          </span>
+        ) : null}
         {worker && <span className={`chip ${agentClass(worker.agent_type)}`}>{worker.name}</span>}
         <span className={`dot ${promptDot}`} title={`prompt: ${promptDot}`} />
         {updated && <span className="card-updated" title={card.updated_at}>{updated}</span>}
