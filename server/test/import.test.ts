@@ -131,6 +131,46 @@ Extra stuff`)
     const p = parsePrompt('# T\n## Goal\nPrimary goal\n## Objective\nSecondary')
     expect(p.goal).toBe('Primary goal\nSecondary')
   })
+
+  it('recognizes plain "Label:" section markers on their own lines', () => {
+    const p = parsePrompt(`Goal:
+Implement JWT auth
+Context:
+Legacy session auth is deprecated
+Acceptance Criteria:
+- Login returns JWT
+Constraints:
+No new deps
+Expected Output:
+PR with auth module
+Do NOT:
+Remove session code`)
+    expect(p.goal).toContain('JWT auth')
+    expect(p.context).toContain('Legacy session auth')
+    expect(p.acceptance_criteria).toContain('Login returns JWT')
+    expect(p.constraints).toContain('No new deps')
+    expect(p.expected_output).toContain('auth module')
+    expect(p.do_not_do).toContain('Remove session code')
+  })
+
+  it('captures inline content after a plain label', () => {
+    const p = parsePrompt('Goal: Ship the thing\nConstraints: No deps')
+    expect(p.goal).toBe('Ship the thing')
+    expect(p.constraints).toBe('No deps')
+  })
+
+  it('does not treat an unknown "Label:" line as a section marker', () => {
+    const p = parsePrompt('Goal: Do the work\nNote: this is just a sentence with a colon.')
+    expect(p.goal).toContain('Do the work')
+    expect(p.goal).toContain('Note: this is just a sentence with a colon.')
+    expect(p.context).toBe('')
+  })
+
+  it('mixes plain labels with markdown headings', () => {
+    const p = parsePrompt('# T\nGoal: Do it\n## Constraints\nNo deps')
+    expect(p.goal).toBe('Do it')
+    expect(p.constraints).toContain('No deps')
+  })
 })
 
 describe('POST /boards/:id/cards/import', () => {

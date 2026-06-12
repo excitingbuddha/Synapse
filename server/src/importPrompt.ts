@@ -47,6 +47,16 @@ function headingLabel(line: string): string | null {
   return null
 }
 
+// Recognizes plain "Label:" section markers (e.g. "Goal:" or "Do NOT: x"),
+// but only for known section names so ordinary prose with colons is untouched.
+function plainLabel(line: string): { field: keyof ParsedPrompt; rest: string } | null {
+  const m = line.match(/^([A-Za-z][A-Za-z' ]{0,40}?)\s*:\s*(.*)$/)
+  if (!m) return null
+  const field = SECTION_FIELDS[m[1].trim().toLowerCase()]
+  if (!field) return null
+  return { field, rest: m[2] }
+}
+
 export function parsePrompt(text: string): ParsedPrompt {
   const result: ParsedPrompt = {
     title: '',
@@ -91,6 +101,14 @@ export function parsePrompt(text: string): ParsedPrompt {
       overflow.push(block)
       current = null
       unknownTarget = block
+      continue
+    }
+    const plain = plainLabel(line)
+    if (plain) {
+      current = plain.field
+      unknownTarget = null
+      if (!buffers.has(plain.field)) buffers.set(plain.field, [])
+      if (plain.rest.trim()) buffers.get(plain.field)!.push(plain.rest)
       continue
     }
     if (current) {

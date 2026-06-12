@@ -31,6 +31,11 @@
   border-color: rgba(59, 130, 246, 0.5); outline: none; background: var(--surface-2);
 }
 tr.inactive { opacity: 0.45; }
+.workers-count {
+  font-size: 12px; font-weight: 400; color: var(--muted);
+  margin-right: auto;
+}
+.settings-page td.workers-lastseen { color: var(--muted); white-space: nowrap; }
 .template-editor {
   width: 100%; font-family: ui-monospace, monospace; font-size: 13px;
   border: 1px solid var(--border); border-radius: 12px; padding: 14px;

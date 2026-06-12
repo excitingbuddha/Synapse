@@ -19,6 +19,7 @@ const KNOWN_SECTIONS = [
 ]
 const KNOWN_RE = new RegExp(`^\\s*(?:#{1,6}\\s+|\\*\\*)\\s*(${KNOWN_SECTIONS.join('|')})\\b`, 'i')
 const HEADING_RE = /^\s*(?:#{1,6}\s+(.+?)\s*$|\*\*(.+?)\*\*:?\s*$)/
+const PLAIN_RE = new RegExp(`^\\s*(${KNOWN_SECTIONS.join('|')})\\s*:`, 'i')
 
 type Preview = {
   title: string
@@ -48,6 +49,12 @@ function analyze(text: string): Preview {
       const known = line.match(KNOWN_RE)
       if (known) detected.add(known[1].toLowerCase())
       else if (label) unknownHeadings.push(label)
+      seenHeading = true
+      continue
+    }
+    const plain = line.match(PLAIN_RE)
+    if (plain) {
+      detected.add(plain[1].toLowerCase())
       seenHeading = true
     } else if (!seenHeading && line.trim()) {
       leadingText = true

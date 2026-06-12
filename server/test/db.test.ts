@@ -73,7 +73,23 @@ describe('card_questions migration', () => {
         'created_at',
         'answered_at',
         'updated_at',
+        'kind',
+        'resolution',
       ])
     )
+  })
+
+  it('defaults kind to question and resolution to null', () => {
+    const db = createDb(':memory:')
+    db.prepare("INSERT INTO boards (name, prompt_template) VALUES ('B', '')").run()
+    db.prepare("INSERT INTO columns (board_id, name, position) VALUES (1, 'Backlog', 0)").run()
+    db.prepare("INSERT INTO cards (board_id, column_id, title, position) VALUES (1, 1, 'C', 0)").run()
+    db.prepare("INSERT INTO card_questions (card_id, question) VALUES (1, 'Q')").run()
+    const row = db.prepare('SELECT kind, resolution FROM card_questions WHERE id = 1').get() as {
+      kind: string
+      resolution: string | null
+    }
+    expect(row.kind).toBe('question')
+    expect(row.resolution).toBeNull()
   })
 })
