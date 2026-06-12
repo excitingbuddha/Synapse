@@ -21,6 +21,7 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
   const [prompt, setPrompt] = useState<PromptResponse | null>(null)
   const [showPrompt, setShowPrompt] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [ticketCopied, setTicketCopied] = useState(false)
   const [exported, setExported] = useState<ExportResponse | null>(null)
   const [cmdCopied, setCmdCopied] = useState(false)
 
@@ -58,6 +59,13 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
     await navigator.clipboard.writeText(prompt.rendered)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
+  }
+
+  async function copyTicket() {
+    const { ticket } = await api.prompt.ticket(cardId)
+    await navigator.clipboard.writeText(ticket)
+    setTicketCopied(true)
+    setTimeout(() => setTicketCopied(false), 1500)
   }
 
   async function addLink() {
@@ -211,6 +219,7 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
                 </>
               )}
               <button onClick={copyPrompt}>{copied ? 'Copied!' : 'Copy'}</button>
+              <button onClick={copyTicket}>{ticketCopied ? 'Copied!' : 'Copy Ticket'}</button>
             </div>
             {showPrompt && prompt && (
               prompt.status === 'live' ? (

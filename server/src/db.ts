@@ -84,6 +84,7 @@ export function createDb(path: string): DB {
       pr_number INTEGER,
       prompt_frozen TEXT,
       prompt_frozen_hash TEXT,
+      original_prompt TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -96,6 +97,10 @@ export function createDb(path: string): DB {
       position INTEGER NOT NULL DEFAULT 0
     );
   `)
+  const cardCols = db.prepare(`PRAGMA table_info(cards)`).all() as { name: string }[]
+  if (!cardCols.some((c) => c.name === 'original_prompt')) {
+    db.exec(`ALTER TABLE cards ADD COLUMN original_prompt TEXT`)
+  }
   return db
 }
 

@@ -29,7 +29,7 @@ export default function TopNav() {
 
   return (
     <nav className="topnav">
-      <span className="brand">Agent Workbench</span>
+      <span className="brand" title="The communication layer for autonomous AI agents.">Synapse</span>
       <select
         value={boardId ?? ''}
         onChange={(e) => e.target.value && navigate(`/board/${e.target.value}`)}

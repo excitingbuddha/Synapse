@@ -22,7 +22,7 @@ beforeEach(async () => {
   boardId = b.id
   const cols = (await json(await app.request(`/api/boards/${b.id}`))).columns
   const card = await json(await post(`/api/boards/${b.id}/cards`, {
-    title: 'Fix odds feed', columnId: cols[0].id, repo: 'betikake/feed', branch: 'fix/odds',
+    title: 'Fix odds feed', columnId: cols[0].id, repo: 'excitingbuddha/synapse', branch: 'fix/odds',
     goal: 'Stop dropping ticks',
   }))
   cardId = card.id
@@ -33,7 +33,7 @@ describe('prompt lifecycle', () => {
     const res = await json(await app.request(`/api/cards/${cardId}/prompt`))
     expect(res.status).toBe('live')
     expect(res.rendered).toContain('# Task: Fix odds feed')
-    expect(res.rendered).toContain('betikake/feed (branch: fix/odds)')
+    expect(res.rendered).toContain('excitingbuddha/synapse (branch: fix/odds)')
     expect(res.rendered).toContain('_(none)_') // empty fields placeholder
   })
 

@@ -28,7 +28,7 @@ export function createApp(db: DB) {
   app.route('/api', exportRoutes())
   app.get('/ws', wsHandler)
   app.all('/mcp', async (c) => {
-    const token = process.env.AGENT_OPS_MCP_TOKEN
+    const token = process.env.SYNAPSE_MCP_TOKEN ?? process.env.AGENT_OPS_MCP_TOKEN
     if (token) {
       const auth = c.req.header('authorization')
       if (auth !== `Bearer ${token}`) {

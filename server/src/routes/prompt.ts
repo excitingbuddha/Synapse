@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Env } from '../app'
 import { renderPrompt } from '../prompt'
+import { buildTicket } from '../ticket'
 import { publish } from '../realtime/publisher'
 
 const patchSchema = z.object({ promptFrozen: z.string() })
@@ -19,6 +20,13 @@ export function promptRoutes() {
     }
     const status = card.prompt_frozen_hash === live.hash ? 'frozen' : 'stale'
     return c.json({ rendered: card.prompt_frozen, status, live: live.rendered })
+  })
+
+  r.get('/cards/:id/prompt/ticket', (c) => {
+    const db = c.get('db')
+    const ticket = buildTicket(db, c.req.param('id'))
+    if (ticket === null) return c.json({ error: 'not found' }, 404)
+    return c.json({ ticket })
   })
 
   r.post('/cards/:id/prompt/freeze', (c) => {

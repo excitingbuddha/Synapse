@@ -51,9 +51,9 @@ describe('cards', () => {
     const patched = await json(await app.request(`/api/cards/${card.id}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ repo: 'betikake/feed-api', priority: 'high' }),
+      body: JSON.stringify({ repo: 'excitingbuddha/synapse', priority: 'high' }),
     }))
-    expect(patched.repo).toBe('betikake/feed-api')
+    expect(patched.repo).toBe('excitingbuddha/synapse')
     expect(patched.priority).toBe('high')
   })
 

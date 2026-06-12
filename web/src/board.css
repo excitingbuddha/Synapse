@@ -45,9 +45,20 @@
 }
 
 /* ---------- Metrics strip ---------- */
-.metrics {
-  display: flex; gap: 12px; padding: 16px 20px 0; flex-wrap: wrap;
+.board-toolbar {
+  display: flex; gap: 12px; padding: 16px 20px 0; align-items: stretch;
 }
+.metrics {
+  display: flex; gap: 12px; flex-wrap: wrap; flex: 1;
+}
+.import-btn {
+  align-self: stretch; white-space: nowrap;
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: var(--radius-panel); box-shadow: var(--shadow-panel);
+  color: var(--text); padding: 0 18px; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: background 150ms, border-color 150ms;
+}
+.import-btn:hover { background: var(--surface-2); border-color: rgba(59, 130, 246, 0.5); }
 .metric-tile {
   flex: 1; min-width: 160px;
   background: var(--surface-1);

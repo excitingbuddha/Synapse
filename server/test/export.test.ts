@@ -20,14 +20,14 @@ const post = (path: string, body?: any) =>
   })
 
 beforeEach(async () => {
-  tasksDir = mkdtempSync(join(tmpdir(), 'agent-ops-tasks-'))
-  process.env.AGENT_OPS_TASKS_DIR = tasksDir
+  tasksDir = mkdtempSync(join(tmpdir(), 'synapse-tasks-'))
+  process.env.SYNAPSE_TASKS_DIR = tasksDir
   db = createDb(':memory:')
   app = createApp(db)
   const b = await json(await post('/api/boards', { name: 'A' }))
   const cols = (await json(await app.request(`/api/boards/${b.id}`))).columns
   const card = await json(await post(`/api/boards/${b.id}/cards`, {
-    title: 'Fix odds feed', columnId: cols[0].id, repo: 'betikake/feed', branch: 'fix/odds',
+    title: 'Fix odds feed', columnId: cols[0].id, repo: 'excitingbuddha/synapse', branch: 'fix/odds',
     goal: 'Stop dropping ticks', context: 'Ticks vanish under load',
     acceptance_criteria: 'No dropped ticks', constraints: 'No new deps',
   }))
@@ -35,7 +35,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  delete process.env.AGENT_OPS_TASKS_DIR
+  delete process.env.SYNAPSE_TASKS_DIR
   rmSync(tasksDir, { recursive: true, force: true })
 })
 
@@ -47,7 +47,7 @@ describe('opencode export', () => {
     expect(res.filename).toBe(`${cardId}-fix-odds-feed.md`)
     expect(res.path).toBe(join(tasksDir, res.filename))
     expect(existsSync(res.path)).toBe(true)
-    expect(res.command).toBe('cd betikake/feed\nopencode')
+    expect(res.command).toBe('cd excitingbuddha/synapse\nopencode')
     const content = readFileSync(res.path, 'utf8')
     expect(content).toContain('# Fix odds feed')
     expect(content).toContain('## Prompt')

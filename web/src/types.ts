@@ -16,6 +16,7 @@ export interface Card {
   priority: Priority; worker_id: number | null
   pr_url: string; pr_status: string | null; pr_number: number | null
   prompt_frozen: string | null; prompt_frozen_hash: string | null
+  original_prompt: string | null
   created_at: string; updated_at: string
 }
 export interface CardLink {

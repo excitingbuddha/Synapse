@@ -1,5 +1,6 @@
 {
-  "name": "agent-ops",
+  "name": "synapse",
+  "description": "The communication layer for autonomous AI agents.",
   "private": true,
   "workspaces": ["server", "web"],
   "scripts": {

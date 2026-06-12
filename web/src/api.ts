@@ -34,6 +34,10 @@ export const api = {
     get: (id: number) => req<CardDetail>(`/cards/${id}`),
     create: (boardId: number, data: { title: string; columnId: number } & Partial<Card>) =>
       req<Card>(`/boards/${boardId}/cards`, { method: 'POST', body: JSON.stringify(data) }),
+    import: (
+      boardId: number,
+      data: { columnId: number; prompt: string; title?: string; repo?: string; branch?: string; priority?: Card['priority']; worker_id?: number | null },
+    ) => req<Card>(`/boards/${boardId}/cards/import`, { method: 'POST', body: JSON.stringify(data) }),
     update: (id: number, data: Partial<Card>) =>
       req<Card>(`/cards/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     move: (id: number, columnId: number, position: number) =>
@@ -42,6 +46,7 @@ export const api = {
   },
   prompt: {
     get: (cardId: number) => req<PromptResponse>(`/cards/${cardId}/prompt`),
+    ticket: (cardId: number) => req<{ ticket: string }>(`/cards/${cardId}/prompt/ticket`),
     freeze: (cardId: number, force = false) =>
       req<PromptResponse>(`/cards/${cardId}/prompt/freeze${force ? '?force=true' : ''}`, { method: 'POST' }),
     update: (cardId: number, promptFrozen: string) =>

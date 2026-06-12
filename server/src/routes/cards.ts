@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Env } from '../app'
 import { publish } from '../realtime/publisher'
+import { parsePrompt } from '../importPrompt'
 
 const PRIORITIES = ['low', 'med', 'high', 'urgent'] as const
 
@@ -31,7 +32,18 @@ const moveSchema = z.object({
 const FIELDS = [
   'title', 'repo', 'branch', 'goal', 'context', 'acceptance_criteria',
   'constraints', 'expected_output', 'do_not_do', 'priority', 'worker_id', 'pr_url',
+  'original_prompt',
 ] as const
+
+const importSchema = z.object({
+  columnId: z.number().int(),
+  prompt: z.string().min(1),
+  title: z.string().optional(),
+  repo: z.string().optional(),
+  branch: z.string().optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  worker_id: z.number().int().nullable().optional(),
+})
 
 function renumber(db: Env['Variables']['db'], columnId: number) {
   const rows = db
@@ -76,6 +88,40 @@ export function cardsRoutes() {
       d.goal ?? '', d.context ?? '', d.acceptance_criteria ?? '', d.constraints ?? '',
       d.expected_output ?? '', d.do_not_do ?? '', d.priority ?? 'med',
       d.worker_id ?? null, d.pr_url ?? ''
+    )
+    const created = db.prepare('SELECT * FROM cards WHERE id = ?').get(info.lastInsertRowid) as any
+    publish('CardCreated', { boardId: created.board_id, card: created })
+    return c.json(created, 201)
+  })
+
+  r.post('/boards/:id/cards/import', async (c) => {
+    const body = importSchema.safeParse(await c.req.json().catch(() => ({})))
+    if (!body.success) return c.json({ error: body.error.flatten() }, 400)
+    const db = c.get('db')
+    const col = db
+      .prepare('SELECT id FROM columns WHERE id = ? AND board_id = ?')
+      .get(body.data.columnId, c.req.param('id'))
+    if (!col) return c.json({ error: 'column not found on board' }, 404)
+    if (body.data.worker_id != null) {
+      const worker = db.prepare('SELECT id FROM workers WHERE id = ?').get(body.data.worker_id)
+      if (!worker) return c.json({ error: 'worker not found' }, 400)
+    }
+    const parsed = parsePrompt(body.data.prompt)
+    const d = body.data
+    const title = (d.title && d.title.trim()) || parsed.title || 'Imported task'
+    const max = db
+      .prepare('SELECT COALESCE(MAX(position), -1) AS m FROM cards WHERE column_id = ?')
+      .get(d.columnId) as { m: number }
+    const info = db.prepare(`
+      INSERT INTO cards (board_id, column_id, position, title, repo, branch, goal, context,
+        acceptance_criteria, constraints, expected_output, do_not_do, priority, worker_id, pr_url,
+        prompt_frozen, original_prompt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      c.req.param('id'), d.columnId, max.m + 1, title, d.repo ?? '', d.branch ?? '',
+      parsed.goal, parsed.context, parsed.acceptance_criteria, parsed.constraints,
+      parsed.expected_output, parsed.do_not_do, d.priority ?? 'med',
+      d.worker_id ?? null, '', body.data.prompt, body.data.prompt
     )
     const created = db.prepare('SELECT * FROM cards WHERE id = ?').get(info.lastInsertRowid) as any
     publish('CardCreated', { boardId: created.board_id, card: created })

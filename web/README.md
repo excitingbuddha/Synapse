@@ -1,3 +1,3 @@
 # web
 
-Frontend for Agent Workbench. See root README.
+Frontend for Synapse. See root README.

@@ -1,21 +1,91 @@
-# Agent Workbench
+# Synapse
 
-Local-first Trello-like board for managing AI coding agent tasks. Create cards,
-assign workers (agent profiles), generate copy-ready prompts, track work through
-customizable columns.
+**The communication layer for autonomous AI agents.**
+
+Synapse is a local-first, Trello-like board for orchestrating AI coding-agent
+work. Create cards, assign workers (agent profiles), generate copy-ready
+prompts, export tasks to OpenCode, and let agents read tasks and report progress
+back to the board over the Model Context Protocol (MCP) — all running on your
+machine with no external services.
+
+## Architecture
+
+Synapse is a single npm-workspaces monorepo with two parts:
+
+- **`server/`** — a [Hono](https://hono.dev) API backed by a local SQLite
+  database (`better-sqlite3`). Exposes REST, a WebSocket endpoint for realtime
+  updates, and an MCP server so agents can interact with the board directly.
+- **`web/`** — a React + Vite single-page app (drag-and-drop via `dnd-kit`) that
+  talks to the API and subscribes to realtime events.
+
+Everything is local-first: the API binds to `127.0.0.1`, state lives in a single
+SQLite file, and realtime fan-out is in-memory (no broker required).
+
+## Stack
+
+React + Vite + dnd-kit · Hono · better-sqlite3 · Vitest · TypeScript
+
+## Prerequisites
+
+- Node.js 20+ and npm 10+
+
+## Setup
+
+```sh
+npm install
+```
+
+This installs dependencies for both workspaces.
 
 ## Run
 
-    npm install
-    npm run dev
+```sh
+npm run dev
+```
 
 - Web UI: http://localhost:5173
 - API: http://127.0.0.1:3001 (local only)
-- DB: ./data/agent-ops.db (override with AGENT_OPS_DB env var)
+- DB: `./data/synapse.db` (created automatically on first run)
 
 ## Test
 
-    npm test
+```sh
+npm test
+```
+
+Runs the server test suite (Vitest).
+
+## Build
+
+```sh
+npm run build --workspace=web
+```
+
+Type-checks and builds the production web bundle into `web/dist/`.
+
+## Configuration
+
+All configuration is optional. Synapse works out of the box with sensible
+defaults. Each variable supports a backward-compatible `AGENT_OPS_*` fallback.
+
+| Variable              | Default              | Description                                            |
+| --------------------- | -------------------- | ------------------------------------------------------ |
+| `SYNAPSE_DB`          | `./data/synapse.db`  | Path to the SQLite database file.                      |
+| `SYNAPSE_TASKS_DIR`   | `./opencode-tasks`   | Output folder for exported OpenCode task files.        |
+| `SYNAPSE_MCP_TOKEN`   | _(unset)_            | If set, the `/mcp` endpoint requires a bearer token.   |
+
+Fallbacks: `AGENT_OPS_DB`, `AGENT_OPS_TASKS_DIR`, and `AGENT_OPS_MCP_TOKEN` are
+still honored if the `SYNAPSE_*` equivalents are unset.
+
+### Resetting the database
+
+State is a single SQLite file. To start fresh:
+
+```sh
+rm ./data/synapse.db*
+```
+
+(The `*` also removes the `-wal` / `-shm` companion files.)
 
 ## Export to OpenCode
 
@@ -25,9 +95,9 @@ acceptance criteria, constraints, links, and the frozen-or-live prompt) to:
 
     ./opencode-tasks/<card-id>-<slug>.md
 
-Override the output folder with the `AGENT_OPS_TASKS_DIR` env var. The exported
-path is added back to the card as an `opencode-task` artifact link, and a
-copyable command is shown:
+Override the output folder with `SYNAPSE_TASKS_DIR`. The exported path is added
+back to the card as an `opencode-task` artifact link, and a copyable command is
+shown:
 
     cd <repo-working-dir>
     opencode
@@ -38,7 +108,7 @@ the artifact link.
 
 ## MCP integration
 
-The backend also exposes a [Model Context Protocol](https://opencode.ai/docs/mcp-servers)
+The backend exposes a [Model Context Protocol](https://opencode.ai/docs/mcp-servers)
 server at `http://127.0.0.1:3001/mcp`, letting OpenCode read tasks and update
 progress directly on the board (complementing the export-to-file flow above).
 
@@ -48,7 +118,7 @@ Add this to your `opencode.json` (project or `~/.config/opencode/`):
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "agentworkbench": {
+    "synapse": {
       "type": "remote",
       "url": "http://127.0.0.1:3001/mcp",
       "enabled": true
@@ -57,7 +127,7 @@ Add this to your `opencode.json` (project or `~/.config/opencode/`):
 }
 ```
 
-Tools are exposed prefixed with the server name (e.g. `agentworkbench_list_cards`):
+Tools are exposed prefixed with the server name (e.g. `synapse_list_cards`):
 
 - **Read:** `list_boards`, `list_cards`, `get_card`, `get_card_prompt`, `get_opencode_task`
 - **Write:** `claim_card`, `update_card_status`, `add_card_note`, `add_card_link`,
@@ -72,9 +142,9 @@ its next refresh.
 ### Verify the connection
 
 ```sh
-npm run dev                  # start Agent Workbench (API on 127.0.0.1:3001)
-opencode mcp list            # should show: ✓ agentworkbench connected
-opencode mcp debug agentworkbench   # HTTP response: 200 OK
+npm run dev                 # start Synapse (API on 127.0.0.1:3001)
+opencode mcp list           # should show: ✓ synapse connected
+opencode mcp debug synapse  # HTTP response: 200 OK
 ```
 
 Or probe the endpoint directly:
@@ -88,20 +158,20 @@ curl -s -X POST http://127.0.0.1:3001/mcp \
 
 Example prompt to try in OpenCode:
 
-> Use the Agent Workbench MCP server. List my boards, show cards assigned to
-> opencode, claim one ready card, and fetch its prompt.
+> Use the Synapse MCP server. List my boards, show cards assigned to opencode,
+> claim one ready card, and fetch its prompt.
 
 ### Auth
 
-No auth by default (local only). To require a token, set `AGENT_OPS_MCP_TOKEN`;
+No auth by default (local only). To require a token, set `SYNAPSE_MCP_TOKEN`;
 the `/mcp` endpoint then requires `Authorization: Bearer <token>`, which you can
 supply via the `headers` field in the `opencode.json` MCP config:
 
 ```jsonc
-"agentworkbench": {
+"synapse": {
   "type": "remote",
   "url": "http://127.0.0.1:3001/mcp",
-  "headers": { "Authorization": "Bearer {env:AGENT_OPS_MCP_TOKEN}" },
+  "headers": { "Authorization": "Bearer {env:SYNAPSE_MCP_TOKEN}" },
   "enabled": true
 }
 ```
@@ -120,8 +190,19 @@ Clients reconnect automatically with exponential backoff; the server pings
 every 30s and drops connections that miss a heartbeat. Everything is
 in-memory — no external broker required.
 
-## Stack
+## Troubleshooting
 
-React + Vite + dnd-kit · Hono · better-sqlite3 · Vitest
+- **Port already in use** — another process is on `3001` (API) or `5173` (web).
+  Stop it, or change the Vite port. The API binds `127.0.0.1:3001`.
+- **Database looks stale or corrupt** — reset it with `rm ./data/synapse.db*`.
+- **MCP server not connecting** — confirm `npm run dev` is running, then check
+  `opencode mcp list`. If you set `SYNAPSE_MCP_TOKEN`, ensure the `Authorization`
+  header is configured in `opencode.json`.
+- **Web build fails on type errors** — `npm run build --workspace=web` runs
+  `tsc -b` first; fix the reported type errors before rebuilding.
+
+## Repository
+
+https://github.com/excitingbuddha/Synapse
 
 Design spec: docs/superpowers/specs/2026-06-10-agent-workbench-design.md

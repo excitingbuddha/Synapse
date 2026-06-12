@@ -9,7 +9,7 @@ import { publish } from '../realtime/publisher'
 const bodySchema = z.object({ force: z.boolean().optional() })
 
 function tasksDir(): string {
-  return resolve(process.env.AGENT_OPS_TASKS_DIR ?? './opencode-tasks')
+  return resolve(process.env.SYNAPSE_TASKS_DIR ?? process.env.AGENT_OPS_TASKS_DIR ?? './opencode-tasks')
 }
 
 export function exportRoutes() {

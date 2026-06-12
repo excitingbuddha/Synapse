@@ -1,5 +1,5 @@
 {
-  "name": "server",
+  "name": "synapse-server",
   "private": true,
   "type": "module",
   "scripts": {

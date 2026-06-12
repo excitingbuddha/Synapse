@@ -10,6 +10,7 @@ import type { BoardDetail, Card, Worker } from '../types'
 import ColumnLane from './ColumnLane'
 import CardItem from './CardItem'
 import CardDetailPanel from './CardDetailPanel'
+import ImportPromptDialog from './ImportPromptDialog'
 import '../board.css'
 
 export default function BoardPage() {
@@ -20,6 +21,7 @@ export default function BoardPage() {
   const [workers, setWorkers] = useState<Worker[]>([])
   const [activeCard, setActiveCard] = useState<Card | null>(null)
   const [openCardId, setOpenCardId] = useState<number | null>(null)
+  const [importing, setImporting] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
   const reload = useCallback(() => {
@@ -110,23 +112,26 @@ export default function BoardPage() {
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <div className="board-page">
-      <div className="metrics">
-        <div className="metric-tile">
-          <span className="metric-label">Active Cards</span>
-          <span className="metric-value blue">{metrics.active}</span>
+      <div className="board-toolbar">
+        <div className="metrics">
+          <div className="metric-tile">
+            <span className="metric-label">Active Cards</span>
+            <span className="metric-value blue">{metrics.active}</span>
+          </div>
+          <div className="metric-tile">
+            <span className="metric-label">Blocked</span>
+            <span className={`metric-value ${metrics.blocked > 0 ? 'red' : ''}`}>{metrics.blocked}</span>
+          </div>
+          <div className="metric-tile">
+            <span className="metric-label">Workers Online</span>
+            <span className="metric-value teal">{metrics.workersOnline}</span>
+          </div>
+          <div className="metric-tile">
+            <span className="metric-label">Completed Today</span>
+            <span className="metric-value green">{metrics.doneToday}</span>
+          </div>
         </div>
-        <div className="metric-tile">
-          <span className="metric-label">Blocked</span>
-          <span className={`metric-value ${metrics.blocked > 0 ? 'red' : ''}`}>{metrics.blocked}</span>
-        </div>
-        <div className="metric-tile">
-          <span className="metric-label">Workers Online</span>
-          <span className="metric-value teal">{metrics.workersOnline}</span>
-        </div>
-        <div className="metric-tile">
-          <span className="metric-label">Completed Today</span>
-          <span className="metric-value green">{metrics.doneToday}</span>
-        </div>
+        <button className="import-btn" onClick={() => setImporting(true)}>Import Prompt</button>
       </div>
       <div className="board">
         {board.columns.map((col) => (
@@ -156,6 +161,18 @@ export default function BoardPage() {
       <DragOverlay>
         {activeCard && <CardItem card={activeCard} workers={workers} overlay />}
       </DragOverlay>
+      {importing && (
+        <ImportPromptDialog
+          board={board}
+          workers={workers}
+          onClose={() => setImporting(false)}
+          onCreated={(card) => {
+            setImporting(false)
+            reload()
+            setOpenCardId(card.id)
+          }}
+        />
+      )}
       {openCardId !== null && (
         <CardDetailPanel
           cardId={openCardId}

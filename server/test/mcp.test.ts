@@ -58,15 +58,15 @@ async function callTool(name: string, args: any = {}): Promise<any> {
 }
 
 beforeEach(async () => {
-  tasksDir = mkdtempSync(join(tmpdir(), 'agent-ops-mcp-'))
-  process.env.AGENT_OPS_TASKS_DIR = tasksDir
+  tasksDir = mkdtempSync(join(tmpdir(), 'synapse-mcp-'))
+  process.env.SYNAPSE_TASKS_DIR = tasksDir
   db = createDb(':memory:')
   app = createApp(db)
   const b = await json(await post('/api/boards', { name: 'A' }))
   boardId = b.id
   const cols = (await json(await app.request(`/api/boards/${boardId}`))).columns
   const card = await json(await post(`/api/boards/${boardId}/cards`, {
-    title: 'Fix odds feed', columnId: cols[0].id, repo: 'betikake/feed', branch: 'fix/odds',
+    title: 'Fix odds feed', columnId: cols[0].id, repo: 'excitingbuddha/synapse', branch: 'fix/odds',
     goal: 'Stop dropping ticks', context: 'Ticks vanish under load',
     acceptance_criteria: 'No dropped ticks', constraints: 'No new deps',
   }))
@@ -76,8 +76,8 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  delete process.env.AGENT_OPS_TASKS_DIR
-  delete process.env.AGENT_OPS_MCP_TOKEN
+  delete process.env.SYNAPSE_TASKS_DIR
+  delete process.env.SYNAPSE_MCP_TOKEN
   rmSync(tasksDir, { recursive: true, force: true })
 })
 
@@ -104,7 +104,7 @@ describe('mcp endpoint', () => {
     expect(payload).toHaveLength(1)
     expect(payload[0]).toMatchObject({
       id: cardId, title: 'Fix odds feed', column: 'Backlog',
-      repo: 'betikake/feed', prompt_status: 'live',
+      repo: 'excitingbuddha/synapse', prompt_status: 'live',
     })
     const empty = await callTool('list_cards', { board_id: boardId, column: 'Done' })
     expect(empty.payload).toEqual([])
@@ -211,8 +211,8 @@ describe('mcp endpoint', () => {
     expect(note.url).toBe('Done: merged PR #1')
   })
 
-  it('enforces bearer token when AGENT_OPS_MCP_TOKEN is set', async () => {
-    process.env.AGENT_OPS_MCP_TOKEN = 'sekret'
+  it('enforces bearer token when SYNAPSE_MCP_TOKEN is set', async () => {
+    process.env.SYNAPSE_MCP_TOKEN = 'sekret'
     const denied = await mcpRequest('tools/list')
     expect(denied.status).toBe(401)
     const wrong = await mcpRequest('tools/list', {}, { authorization: 'Bearer nope' })
