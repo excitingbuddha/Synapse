@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import type { BoardQuestion } from '../types'
 import { useRealtimeEvents } from './useRealtime'
 import { useToast } from '../components/Toast'
+import { describeEvent, notify } from '../notifications/desktop'
 
 const seenKey = (boardId: number) => `synapse.notifications.seen.${boardId}`
 
@@ -28,6 +30,7 @@ export function useNotifications(boardId: number | null) {
   const [items, setItems] = useState<BoardQuestion[]>([])
   const [seen, setSeen] = useState<Set<number>>(new Set())
   const toast = useToast()
+  const navigate = useNavigate()
 
   useEffect(() => {
     if (!boardId) {
@@ -56,7 +59,16 @@ export function useNotifications(boardId: number | null) {
       cardId?: number
       question?: BoardQuestion
     }
-    if (payload.boardId !== boardId || !payload.question) return
+    if (payload.boardId !== boardId) return
+    const desktop = describeEvent(event)
+    if (desktop) {
+      notify(desktop.title, {
+        body: desktop.body,
+        tag: `synapse-${event.type}-${desktop.cardId}`,
+        onClick: () => navigate(`/board/${desktop.boardId}?card=${desktop.cardId}`),
+      })
+    }
+    if (!payload.question) return
     const q = payload.question
     if (event.type === 'QuestionAsked' || event.type === 'ReviewRequested') {
       setItems((prev) => [q, ...prev.filter((i) => i.id !== q.id)])

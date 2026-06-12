@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../realtime/useNotifications'
+import {
+  enableDesktopNotifications,
+  getPermission,
+  isDesktopEnabled,
+  setDesktopEnabled,
+} from '../notifications/desktop'
 import './notifications.css'
 
 function timeAgo(iso: string): string {
@@ -16,8 +22,21 @@ function timeAgo(iso: string): string {
 export function NotificationBell({ boardId }: { boardId: number | null }) {
   const { notifications, unreadCount, markAllSeen } = useNotifications(boardId)
   const [open, setOpen] = useState(false)
+  const [desktopEnabled, setDesktopEnabledState] = useState(isDesktopEnabled)
+  const [permission, setPermission] = useState(getPermission)
   const navigate = useNavigate()
   const ref = useRef<HTMLDivElement>(null)
+
+  const toggleDesktop = async () => {
+    if (desktopEnabled) {
+      setDesktopEnabled(false)
+      setDesktopEnabledState(false)
+      return
+    }
+    const result = await enableDesktopNotifications()
+    setPermission(result)
+    setDesktopEnabledState(result === 'granted')
+  }
 
   useEffect(() => {
     if (!open) return
@@ -77,6 +96,24 @@ export function NotificationBell({ boardId }: { boardId: number | null }) {
               </button>
             ))
           )}
+          <div className="bell-footer">
+            {permission === 'unsupported' ? (
+              <span className="bell-footer-note">Browser notifications not supported</span>
+            ) : permission === 'denied' ? (
+              <span className="bell-footer-note">
+                Browser notifications blocked — allow them in your browser settings
+              </span>
+            ) : (
+              <label className="bell-footer-toggle">
+                <input
+                  type="checkbox"
+                  checked={desktopEnabled && permission === 'granted'}
+                  onChange={toggleDesktop}
+                />
+                Browser notifications
+              </label>
+            )}
+          </div>
         </div>
       )}
     </div>

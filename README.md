@@ -306,6 +306,18 @@ Items disappear automatically when the request is answered, resolved, or
 dismissed. Unread state is stored locally in the browser. The list is served
 by `GET /api/boards/:id/questions?status=open`.
 
+In-app notifications (the bell and toasts) always work and require no browser
+permission. Optionally, you can also enable **browser notifications** from the
+toggle at the bottom of the bell dropdown. These are native desktop
+notifications shown only while the tab is hidden, for four events: an agent
+asks a question, an agent requests a review, a card is blocked, and a card is
+done. Permission is requested only when you flip the toggle — never on page
+load. If permission is denied, the toggle is replaced with a hint to unblock
+notifications in browser settings; in-app notifications keep working either
+way. The preference is stored locally in the browser
+(`synapse.notifications.desktop`). Clicking a desktop notification focuses the
+tab and opens the relevant card.
+
 ### Verify the connection
 
 ```sh
