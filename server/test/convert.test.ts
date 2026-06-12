@@ -208,6 +208,17 @@ describe('convert', () => {
     expect(second[0].title).toBe('Docs')
   })
 
+  it('copies plan links to each child', async () => {
+    const firstCol = cols[0].id
+    const plan = await json(await post(`/api/boards/${boardId}/cards`, { title: 'P5', columnId: firstCol, card_type: 'plan' }))
+    await post(`/api/cards/${plan.id}/links`, { label: 'spec', url: 'https://x', type: 'doc' })
+    const created = await json(await post(`/api/cards/${plan.id}/convert`, { tasks: [{ title: 'Backend' }] }))
+    const child = await json(await app.request(`/api/cards/${created[0].id}`))
+    expect(child.links).toHaveLength(1)
+    expect(child.links[0].label).toBe('spec')
+    expect(child.links[0].url).toBe('https://x')
+  })
+
   it('rejects converting a non-plan card', async () => {
     const firstCol = cols[0].id
     const build = await json(await post(`/api/boards/${boardId}/cards`, { title: 'B', columnId: firstCol }))
