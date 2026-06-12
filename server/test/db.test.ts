@@ -20,3 +20,37 @@ describe('createDb', () => {
     ).toThrow()
   })
 })
+
+describe('plan/build migration', () => {
+  it('adds card_type, plan_status, parent_card_id columns', () => {
+    const db = createDb(':memory:')
+    const cols = db.prepare('PRAGMA table_info(cards)').all() as { name: string }[]
+    const names = cols.map((c) => c.name)
+    expect(names).toContain('card_type')
+    expect(names).toContain('plan_status')
+    expect(names).toContain('parent_card_id')
+  })
+
+  it('applies defaults: card inserted without new columns gets card_type build and NULL plan_status/parent_card_id', () => {
+    const db = createDb(':memory:')
+    db.prepare("INSERT INTO boards (name, prompt_template) VALUES ('B', '')").run()
+    const boardId = (db.prepare('SELECT id FROM boards').get() as { id: number }).id
+    db.prepare("INSERT INTO columns (board_id, name, position) VALUES (?, 'Backlog', 0)").run(boardId)
+    const colId = (
+      db.prepare('SELECT id FROM columns WHERE board_id = ? ORDER BY position LIMIT 1').get(boardId) as {
+        id: number
+      }
+    ).id
+    db.prepare('INSERT INTO cards (board_id, column_id, position, title) VALUES (?, ?, 0, ?)').run(
+      boardId,
+      colId,
+      'T'
+    )
+    const card = db
+      .prepare('SELECT card_type, plan_status, parent_card_id FROM cards WHERE title = ?')
+      .get('T') as any
+    expect(card.card_type).toBe('build')
+    expect(card.plan_status).toBeNull()
+    expect(card.parent_card_id).toBeNull()
+  })
+})

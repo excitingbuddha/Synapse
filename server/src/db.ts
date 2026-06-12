@@ -101,6 +101,15 @@ export function createDb(path: string): DB {
   if (!cardCols.some((c) => c.name === 'original_prompt')) {
     db.exec(`ALTER TABLE cards ADD COLUMN original_prompt TEXT`)
   }
+  if (!cardCols.some((c) => c.name === 'card_type')) {
+    db.exec("ALTER TABLE cards ADD COLUMN card_type TEXT NOT NULL DEFAULT 'build' CHECK(card_type IN ('plan','build'))")
+  }
+  if (!cardCols.some((c) => c.name === 'plan_status')) {
+    db.exec("ALTER TABLE cards ADD COLUMN plan_status TEXT DEFAULT NULL CHECK(plan_status IS NULL OR plan_status IN ('planning','review','approved','archived'))")
+  }
+  if (!cardCols.some((c) => c.name === 'parent_card_id')) {
+    db.exec('ALTER TABLE cards ADD COLUMN parent_card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL')
+  }
   return db
 }
 
