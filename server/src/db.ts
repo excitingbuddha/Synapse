@@ -96,6 +96,19 @@ export function createDb(path: string): DB {
       type TEXT,
       position INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS card_questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+      question TEXT NOT NULL,
+      context TEXT,
+      answer TEXT,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','dismissed')),
+      asked_by TEXT,
+      answered_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      answered_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `)
   const cardCols = db.prepare(`PRAGMA table_info(cards)`).all() as { name: string }[]
   if (!cardCols.some((c) => c.name === 'original_prompt')) {

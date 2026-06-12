@@ -54,3 +54,26 @@ describe('plan/build migration', () => {
     expect(card.parent_card_id).toBeNull()
   })
 })
+
+describe('card_questions migration', () => {
+  it('creates the card_questions table', () => {
+    const db = createDb(':memory:')
+    const cols = db.prepare('PRAGMA table_info(card_questions)').all() as { name: string }[]
+    const names = cols.map((c) => c.name)
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'id',
+        'card_id',
+        'question',
+        'context',
+        'answer',
+        'status',
+        'asked_by',
+        'answered_by',
+        'created_at',
+        'answered_at',
+        'updated_at',
+      ])
+    )
+  })
+})
