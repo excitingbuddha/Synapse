@@ -39,6 +39,8 @@ export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, bo
   const [genOpen, setGenOpen] = useState(false)
   const [linkLabel, setLinkLabel] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
+  const [answerDrafts, setAnswerDrafts] = useState<Record<number, string>>({})
+  const [answeredBy, setAnsweredBy] = useState('')
   const toast = useToast()
   const titleRef = useRef<HTMLInputElement>(null)
 
@@ -111,6 +113,21 @@ export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, bo
     if (cardId === undefined) return
     await api.links.create(cardId, { label, url })
     await reload()
+  }
+
+  const submitAnswer = (id: number) => {
+    const answer = (answerDrafts[id] ?? '').trim()
+    if (!answer) return
+    api.questions
+      .update(id, { answer, answered_by: answeredBy.trim() || undefined })
+      .then(() => {
+        setAnswerDrafts((d) => ({ ...d, [id]: '' }))
+        reload()
+      })
+  }
+
+  const setQuestionStatus = (id: number, status: 'open' | 'dismissed') => {
+    api.questions.update(id, { status }).then(reload)
   }
 
   async function exportToOpenCode(force = false) {
@@ -248,6 +265,57 @@ export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, bo
                 />
               </label>
             ))}
+          </div>
+        </details>
+
+        <details className="drawer-section questions" open>
+          <summary>Agent Questions ({card.questions?.length ?? 0})</summary>
+          <div className="drawer-section-body">
+            <ul className="questions-list">
+              {(card.questions ?? []).map((q) => (
+                <li key={q.id} className={`question question-${q.status}`}>
+                  <div className="question-text">{q.question}</div>
+                  {q.context && <div className="question-context">{q.context}</div>}
+                  <div className="question-meta">
+                    <span className="chip">{q.status}</span>
+                    {q.asked_by && <span>asked by {q.asked_by}</span>}
+                    <span>{q.created_at}</span>
+                  </div>
+                  {q.status === 'open' ? (
+                    <div className="question-answer-form">
+                      <textarea
+                        placeholder="Answer…"
+                        value={answerDrafts[q.id] ?? ''}
+                        onChange={(e) =>
+                          setAnswerDrafts((d) => ({ ...d, [q.id]: e.target.value }))
+                        }
+                      />
+                      <div className="question-actions">
+                        <button onClick={() => submitAnswer(q.id)}>Answer</button>
+                        <button className="ghost" onClick={() => setQuestionStatus(q.id, 'dismissed')}>
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="question-answered">
+                      {q.answer && <div className="question-answer">{q.answer}</div>}
+                      {q.answered_by && <div className="question-meta">answered by {q.answered_by}</div>}
+                      <button className="ghost" onClick={() => setQuestionStatus(q.id, 'open')}>
+                        Reopen
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+              {(card.questions?.length ?? 0) === 0 && <li className="empty">No questions yet.</li>}
+            </ul>
+            <input
+              className="answered-by"
+              placeholder="Your name (optional)"
+              value={answeredBy}
+              onChange={(e) => setAnsweredBy(e.target.value)}
+            />
           </div>
         </details>
 
