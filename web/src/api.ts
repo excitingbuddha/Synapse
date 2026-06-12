@@ -1,4 +1,4 @@
-import type { Board, BoardDetail, Card, CardDetail, CardLink, Column, ExportResponse, PromptResponse, Worker } from './types'
+import type { Board, BoardDetail, Card, CardDetail, CardLink, CardQuestion, Column, ExportResponse, PromptResponse, QuestionStatus, Worker } from './types'
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -67,6 +67,22 @@ export const api = {
       req<ExportResponse>(`/cards/${cardId}/export/opencode`, {
         method: 'POST',
         body: JSON.stringify({ force }),
+      }),
+  },
+  questions: {
+    list: (cardId: number) => req<CardQuestion[]>(`/cards/${cardId}/questions`),
+    create: (cardId: number, data: { question: string; context?: string; asked_by?: string }) =>
+      req<CardQuestion>(`/cards/${cardId}/questions`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    update: (
+      id: number,
+      data: { answer?: string; answered_by?: string; status?: QuestionStatus },
+    ) =>
+      req<CardQuestion>(`/questions/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
       }),
   },
   workers: {

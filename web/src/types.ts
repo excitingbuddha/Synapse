@@ -2,6 +2,21 @@ export type Priority = 'low' | 'med' | 'high' | 'urgent'
 export type PromptStatus = 'live' | 'frozen' | 'stale'
 export type CardType = 'plan' | 'build'
 export type PlanStatus = 'planning' | 'review' | 'approved' | 'archived'
+export type QuestionStatus = 'open' | 'answered' | 'dismissed'
+
+export interface CardQuestion {
+  id: number
+  card_id: number
+  question: string
+  context: string | null
+  answer: string | null
+  status: QuestionStatus
+  asked_by: string | null
+  answered_by: string | null
+  created_at: string
+  answered_at: string | null
+  updated_at: string
+}
 
 export interface CardChild {
   id: number
@@ -33,12 +48,13 @@ export interface Card {
   pr_url: string; pr_status: string | null; pr_number: number | null
   prompt_frozen: string | null; prompt_frozen_hash: string | null
   original_prompt: string | null
+  open_question_count?: number
   created_at: string; updated_at: string
 }
 export interface CardLink {
   id: number; card_id: number; label: string; url: string; type: string | null; position: number
 }
-export interface CardDetail extends Card { links: CardLink[]; children?: CardChild[]; parent?: PlanParent | null }
+export interface CardDetail extends Card { links: CardLink[]; children?: CardChild[]; parent?: PlanParent | null; questions?: CardQuestion[] }
 export interface Worker {
   id: number; name: string; agent_type: string; model: string; environment: string
   default_working_dir: string; notes: string; active: 0 | 1
