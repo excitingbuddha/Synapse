@@ -166,7 +166,7 @@ Tools are exposed prefixed with the server name (e.g. `synapse_list_cards`):
 
 - **Read:** `list_boards`, `list_cards`, `get_card`, `get_card_prompt`, `get_opencode_task`,
   `get_questions`, `get_open_questions`
-- **Write:** `claim_card`, `update_card_status`, `add_card_note`, `add_card_link`,
+- **Write:** `register_worker`, `claim_card`, `update_card_status`, `add_card_note`, `add_card_link`,
   `mark_card_blocked`, `mark_card_done`, `ask_question`
 
 Typical loop: `list_cards` (e.g. `column: "Ready"`) → `claim_card` (auto-moves
@@ -174,6 +174,17 @@ Backlog/Ready cards to In Progress) → `get_card_prompt` → work → `add_card
 `add_card_link` for progress and the PR → `mark_card_done` or `mark_card_blocked`.
 Updates land in the same SQLite DB the web UI reads, so the board reflects them on
 its next refresh.
+
+**Startup / self-registration**
+
+On startup an agent registers itself by friendly name and gets back a worker id.
+The call is create-or-get and safe to repeat on every start:
+
+```
+synapse_register_worker name="OpenCode Agent Alpha"
+# -> { "worker": { "id": 7, "name": "OpenCode Agent Alpha", ... }, "created": true }
+# calling again returns the same worker with "created": false
+```
 
 ### Agent questions
 
