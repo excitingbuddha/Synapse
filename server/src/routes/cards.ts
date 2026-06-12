@@ -56,6 +56,17 @@ function renumber(db: Env['Variables']['db'], columnId: number) {
   rows.forEach((r, i) => upd.run(i, r.id))
 }
 
+function doneColumnId(db: Env['Variables']['db'], boardId: number): number | null {
+  const named = db
+    .prepare("SELECT id FROM columns WHERE board_id = ? AND lower(name) = 'done'")
+    .get(boardId) as { id: number } | undefined
+  if (named) return named.id
+  const last = db
+    .prepare('SELECT id FROM columns WHERE board_id = ? ORDER BY position DESC LIMIT 1')
+    .get(boardId) as { id: number } | undefined
+  return last?.id ?? null
+}
+
 export function cardsRoutes() {
   const r = new Hono<Env>()
 
@@ -144,12 +155,25 @@ export function cardsRoutes() {
 
   r.get('/cards/:id', (c) => {
     const db = c.get('db')
-    const card = db.prepare('SELECT * FROM cards WHERE id = ?').get(c.req.param('id'))
+    const card = db.prepare('SELECT * FROM cards WHERE id = ?').get(c.req.param('id')) as any
     if (!card) return c.json({ error: 'not found' }, 404)
     const links = db
       .prepare('SELECT * FROM card_links WHERE card_id = ? ORDER BY position')
       .all(c.req.param('id'))
-    return c.json({ ...card, links })
+    if (card.card_type === 'plan') {
+      const doneCol = doneColumnId(db, card.board_id)
+      const children = db.prepare(
+        `SELECT c.id, c.title, c.column_id, col.name AS column_name
+         FROM cards c JOIN columns col ON col.id = c.column_id
+         WHERE c.parent_card_id = ? ORDER BY c.position`
+      ).all(card.id) as { id: number; title: string; column_id: number; column_name: string }[]
+      const childrenOut = children.map((ch) => ({ ...ch, done: ch.column_id === doneCol }))
+      return c.json({ ...card, links, children: childrenOut })
+    }
+    const parent = card.parent_card_id != null
+      ? (db.prepare('SELECT id, title FROM cards WHERE id = ?').get(card.parent_card_id) as { id: number; title: string } | undefined) ?? null
+      : null
+    return c.json({ ...card, links, parent })
   })
 
   r.patch('/cards/:id', async (c) => {

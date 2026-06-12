@@ -133,4 +133,55 @@ describe('plan/build card fields', () => {
     const card = await json(res)
     expect(card.parent_card_id).toBe(parent.id)
   })
+
+  it('GET plan returns children with done flag', async () => {
+    const doneCol = cols.find((c) => c.name.toLowerCase() === 'done')
+    const plan = await json(await post(`/api/boards/${boardId}/cards`, {
+      title: 'Plan A', columnId: cols[0].id, card_type: 'plan',
+    }))
+    await post(`/api/boards/${boardId}/cards`, {
+      title: 'Child1', columnId: cols[0].id, parent_card_id: plan.id,
+    })
+    await post(`/api/boards/${boardId}/cards`, {
+      title: 'Child2', columnId: doneCol.id, parent_card_id: plan.id,
+    })
+    const body = await json(await app.request(`/api/cards/${plan.id}`))
+    expect(body.children.length).toBe(2)
+    const inBacklog = body.children.find((ch: any) => ch.title === 'Child1')
+    const inDone = body.children.find((ch: any) => ch.title === 'Child2')
+    expect(inBacklog.done).toBe(false)
+    expect(inDone.done).toBe(true)
+    expect(inBacklog.column_name).toBeDefined()
+    expect(inDone.column_name).toBeDefined()
+  })
+
+  it('GET build returns parent', async () => {
+    const plan = await json(await post(`/api/boards/${boardId}/cards`, {
+      title: 'Plan B', columnId: cols[0].id, card_type: 'plan',
+    }))
+    const child = await json(await post(`/api/boards/${boardId}/cards`, {
+      title: 'Child', columnId: cols[0].id, parent_card_id: plan.id,
+    }))
+    const body = await json(await app.request(`/api/cards/${child.id}`))
+    expect(body.parent.id).toBe(plan.id)
+    expect(body.parent.title).toBe('Plan B')
+  })
+
+  it('GET build with no parent returns parent null', async () => {
+    const card = await json(await post(`/api/boards/${boardId}/cards`, {
+      title: 'Lonely', columnId: cols[0].id,
+    }))
+    const body = await json(await app.request(`/api/cards/${card.id}`))
+    expect(body.parent).toBe(null)
+    expect(body.children).toBeUndefined()
+  })
+
+  it('GET plan with no children returns empty array', async () => {
+    const plan = await json(await post(`/api/boards/${boardId}/cards`, {
+      title: 'Childless', columnId: cols[0].id, card_type: 'plan',
+    }))
+    const body = await json(await app.request(`/api/cards/${plan.id}`))
+    expect(Array.isArray(body.children)).toBe(true)
+    expect(body.children.length).toBe(0)
+  })
 })
