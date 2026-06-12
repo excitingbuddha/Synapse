@@ -249,5 +249,51 @@ export function cardsRoutes() {
     return c.body(null, 204)
   })
 
+  const convertSchema = z.object({ tasks: z.array(z.object({ title: z.string().min(1) })).min(1) })
+
+  r.post('/cards/:id/convert', async (c) => {
+    const db = c.get('db')
+    const id = Number(c.req.param('id'))
+    const plan = db.prepare('SELECT * FROM cards WHERE id = ?').get(id) as any
+    if (!plan) return c.json({ error: 'not found' }, 404)
+    if (plan.card_type !== 'plan') return c.json({ error: 'card is not a plan' }, 400)
+    const parsed = convertSchema.safeParse(await c.req.json())
+    if (!parsed.success) return c.json({ error: 'invalid body' }, 400)
+
+    const firstColRow = db.prepare('SELECT id FROM columns WHERE board_id = ? ORDER BY position LIMIT 1').get(plan.board_id) as { id: number } | undefined
+    if (!firstColRow) return c.json({ error: 'board has no columns' }, 400)
+    const firstColId = firstColRow.id
+
+    const existing = db.prepare('SELECT title FROM cards WHERE parent_card_id = ?').all(id) as { title: string }[]
+    const existingNorm = new Set(existing.map((e) => e.title.trim().toLowerCase()))
+
+    const planLinks = db.prepare('SELECT label, url, type, position FROM card_links WHERE card_id = ? ORDER BY position').all(id) as { label: string; url: string; type: string | null; position: number }[]
+
+    const created: any[] = []
+    for (const t of parsed.data.tasks) {
+      const norm = t.title.trim().toLowerCase()
+      if (existingNorm.has(norm)) continue
+      existingNorm.add(norm)
+      const pos = (db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM cards WHERE column_id = ?').get(firstColId) as { p: number }).p
+      const info = db.prepare(`
+        INSERT INTO cards (board_id, column_id, position, title, repo, branch, goal, context,
+          acceptance_criteria, constraints, priority, card_type, parent_card_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'build', ?)
+      `).run(
+        plan.board_id, firstColId, pos, t.title.trim(),
+        plan.repo, plan.branch, plan.goal, plan.context,
+        plan.acceptance_criteria, plan.constraints, plan.priority, id
+      )
+      const childId = Number(info.lastInsertRowid)
+      for (const l of planLinks) {
+        db.prepare('INSERT INTO card_links (card_id, label, url, type, position) VALUES (?, ?, ?, ?, ?)').run(childId, l.label, l.url, l.type, l.position)
+      }
+      const child = db.prepare('SELECT * FROM cards WHERE id = ?').get(childId)
+      created.push(child)
+      publish('CardCreated', { boardId: plan.board_id, card: child })
+    }
+    return c.json(created, 201)
+  })
+
   return r
 }

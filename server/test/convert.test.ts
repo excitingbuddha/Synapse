@@ -185,3 +185,33 @@ describe('plan/build card fields', () => {
     expect(body.children.length).toBe(0)
   })
 })
+
+describe('convert', () => {
+  it('creates build children inheriting plan context, in first column', async () => {
+    const firstCol = cols[0].id
+    const plan = await json(await post(`/api/boards/${boardId}/cards`, { title: 'P3', columnId: firstCol, card_type: 'plan', repo: 'r', branch: 'b', context: 'ctx', constraints: 'con', priority: 'high' }))
+    const created = await json(await post(`/api/cards/${plan.id}/convert`, { tasks: [{ title: 'Backend' }, { title: 'UI' }] }))
+    expect(created).toHaveLength(2)
+    expect(created[0].parent_card_id).toBe(plan.id)
+    expect(created[0].card_type).toBe('build')
+    expect(created[0].column_id).toBe(firstCol)
+    expect(created[0].repo).toBe('r')
+    expect(created[0].context).toBe('ctx')
+  })
+
+  it('skips normalized-duplicate child titles on regeneration', async () => {
+    const firstCol = cols[0].id
+    const plan = await json(await post(`/api/boards/${boardId}/cards`, { title: 'P4', columnId: firstCol, card_type: 'plan' }))
+    await post(`/api/cards/${plan.id}/convert`, { tasks: [{ title: 'Tests' }] })
+    const second = await json(await post(`/api/cards/${plan.id}/convert`, { tasks: [{ title: ' tests ' }, { title: 'Docs' }] }))
+    expect(second).toHaveLength(1)
+    expect(second[0].title).toBe('Docs')
+  })
+
+  it('rejects converting a non-plan card', async () => {
+    const firstCol = cols[0].id
+    const build = await json(await post(`/api/boards/${boardId}/cards`, { title: 'B', columnId: firstCol }))
+    const res = await post(`/api/cards/${build.id}/convert`, { tasks: [{ title: 'X' }] })
+    expect(res.status).toBe(400)
+  })
+})
