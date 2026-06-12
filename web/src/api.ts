@@ -79,10 +79,22 @@ export const api = {
       }),
     update: (
       id: number,
-      data: { answer?: string; answered_by?: string; status?: QuestionStatus },
+      data: {
+        answer?: string
+        answered_by?: string
+        status?: QuestionStatus
+        resolution?: ReviewResolution
+      },
     ) =>
       req<CardQuestion>(`/questions/${id}`, {
         method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+  },
+  reviews: {
+    create: (cardId: number, data: { question: string; context?: string; asked_by?: string }) =>
+      req<CardQuestion>(`/cards/${cardId}/reviews`, {
+        method: 'POST',
         body: JSON.stringify(data),
       }),
   },

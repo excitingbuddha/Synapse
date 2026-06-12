@@ -17,6 +17,8 @@ export const EVENT_TYPES = [
   'QuestionAsked',
   'QuestionAnswered',
   'QuestionDismissed',
+  'ReviewRequested',
+  'ReviewResolved',
 ] as const
 
 export type EventType = (typeof EVENT_TYPES)[number]

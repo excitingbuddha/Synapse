@@ -73,7 +73,9 @@ export function cardsRoutes() {
   r.get('/boards/:id/cards', (c) => {
     const rows = c.get('db')
       .prepare(
-        `SELECT *, (SELECT COUNT(*) FROM card_questions q WHERE q.card_id = cards.id AND q.status = 'open') AS open_question_count
+        `SELECT *,
+           (SELECT COUNT(*) FROM card_questions q WHERE q.card_id = cards.id AND q.status = 'open' AND q.kind = 'question') AS open_question_count,
+           (SELECT COUNT(*) FROM card_questions q WHERE q.card_id = cards.id AND q.status = 'open' AND q.kind = 'review') AS open_review_count
          FROM cards WHERE board_id = ? ORDER BY column_id, position`,
       )
       .all(c.req.param('id'))

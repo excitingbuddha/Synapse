@@ -52,6 +52,11 @@ export default function CardItem({ card, workers, onOpen, overlay }: Props) {
       <div className="card-meta">
         {card.repo && <span className="repo">{card.repo}</span>}
         <span className={`badge ${card.priority}`}>{card.priority}</span>
+        {card.open_review_count ? (
+          <span className="badge review-requested" title="Review Requested">
+            ✋ {card.open_review_count}
+          </span>
+        ) : null}
         {card.open_question_count ? (
           <span className="badge needs-input" title="Needs Human Input">
             ❓ {card.open_question_count}

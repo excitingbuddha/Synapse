@@ -4,7 +4,7 @@ import { useRealtimeEvents } from '../realtime/useRealtime'
 import { useToast } from './Toast'
 import ConfirmDialog from './ConfirmDialog'
 import TaskGenDialog from './TaskGenDialog'
-import type { BoardDetail, CardDetail, ExportResponse, PlanStatus, PromptResponse, Worker } from '../types'
+import type { BoardDetail, CardDetail, CardQuestion, ExportResponse, PlanStatus, PromptResponse, ReviewResolution, Worker } from '../types'
 import '../detail.css'
 
 interface Props {
@@ -128,6 +128,20 @@ export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, bo
 
   const setQuestionStatus = (id: number, status: 'open' | 'dismissed') => {
     api.questions.update(id, { status }).then(reload)
+  }
+
+  const resolveReview = (id: number, resolution: ReviewResolution) => {
+    const feedback = (answerDrafts[id] ?? '').trim()
+    api.questions
+      .update(id, {
+        resolution,
+        answer: feedback || undefined,
+        answered_by: answeredBy.trim() || undefined,
+      })
+      .then(() => {
+        setAnswerDrafts((d) => ({ ...d, [id]: '' }))
+        reload()
+      })
   }
 
   async function exportToOpenCode(force = false) {
@@ -268,11 +282,87 @@ export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, bo
           </div>
         </details>
 
+        {(() => {
+          const reviews = (card.questions ?? []).filter((q) => q.kind === 'review')
+          if (reviews.length === 0) return null
+          const resolutionLabel: Record<ReviewResolution, string> = {
+            approved: 'Approved',
+            rejected: 'Rejected',
+            changes_requested: 'Changes requested',
+          }
+          return (
+            <details className="drawer-section reviews" open>
+              <summary>Review Requests ({reviews.length})</summary>
+              <div className="drawer-section-body">
+                <ul className="questions-list">
+                  {reviews.map((q: CardQuestion) => (
+                    <li key={q.id} className={`question review review-${q.status}`}>
+                      <div className="question-text">{q.question}</div>
+                      {q.context && <div className="question-context">{q.context}</div>}
+                      <div className="question-meta">
+                        <span className="chip">{q.status}</span>
+                        {q.resolution && (
+                          <span className={`chip resolution resolution-${q.resolution}`}>
+                            {resolutionLabel[q.resolution]}
+                          </span>
+                        )}
+                        {q.asked_by && <span>requested by {q.asked_by}</span>}
+                        <span>{q.created_at}</span>
+                      </div>
+                      {q.status === 'open' ? (
+                        <div className="question-answer-form">
+                          <textarea
+                            placeholder="Feedback (optional; recommended for Request changes)…"
+                            value={answerDrafts[q.id] ?? ''}
+                            onChange={(e) =>
+                              setAnswerDrafts((d) => ({ ...d, [q.id]: e.target.value }))
+                            }
+                          />
+                          <div className="question-actions">
+                            <button onClick={() => resolveReview(q.id, 'approved')}>Approve</button>
+                            <button
+                              className="ghost"
+                              onClick={() => resolveReview(q.id, 'changes_requested')}
+                            >
+                              Request changes
+                            </button>
+                            <button className="ghost" onClick={() => resolveReview(q.id, 'rejected')}>
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="question-answered">
+                          {q.answer && <div className="question-answer">{q.answer}</div>}
+                          {q.answered_by && (
+                            <div className="question-meta">resolved by {q.answered_by}</div>
+                          )}
+                          <button className="ghost" onClick={() => setQuestionStatus(q.id, 'open')}>
+                            Reopen
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <input
+                  className="answered-by"
+                  placeholder="Your name (optional)"
+                  value={answeredBy}
+                  onChange={(e) => setAnsweredBy(e.target.value)}
+                />
+              </div>
+            </details>
+          )
+        })()}
+
         <details className="drawer-section questions" open>
-          <summary>Agent Questions ({card.questions?.length ?? 0})</summary>
+          <summary>
+            Agent Questions ({(card.questions ?? []).filter((q) => q.kind !== 'review').length})
+          </summary>
           <div className="drawer-section-body">
             <ul className="questions-list">
-              {(card.questions ?? []).map((q) => (
+              {(card.questions ?? []).filter((q) => q.kind !== 'review').map((q) => (
                 <li key={q.id} className={`question question-${q.status}`}>
                   <div className="question-text">{q.question}</div>
                   {q.context && <div className="question-context">{q.context}</div>}
@@ -308,7 +398,9 @@ export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, bo
                   )}
                 </li>
               ))}
-              {(card.questions?.length ?? 0) === 0 && <li className="empty">No questions yet.</li>}
+              {(card.questions ?? []).filter((q) => q.kind !== 'review').length === 0 && (
+                <li className="empty">No questions yet.</li>
+              )}
             </ul>
             <input
               className="answered-by"

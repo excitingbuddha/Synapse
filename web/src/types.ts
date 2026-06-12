@@ -3,6 +3,8 @@ export type PromptStatus = 'live' | 'frozen' | 'stale'
 export type CardType = 'plan' | 'build'
 export type PlanStatus = 'planning' | 'review' | 'approved' | 'archived'
 export type QuestionStatus = 'open' | 'answered' | 'dismissed'
+export type QuestionKind = 'question' | 'review'
+export type ReviewResolution = 'approved' | 'rejected' | 'changes_requested'
 
 export interface CardQuestion {
   id: number
@@ -11,6 +13,8 @@ export interface CardQuestion {
   context: string | null
   answer: string | null
   status: QuestionStatus
+  kind: QuestionKind
+  resolution: ReviewResolution | null
   asked_by: string | null
   answered_by: string | null
   created_at: string
@@ -51,6 +55,7 @@ export interface Card {
   prompt_frozen: string | null; prompt_frozen_hash: string | null
   original_prompt: string | null
   open_question_count?: number
+  open_review_count?: number
   created_at: string; updated_at: string
 }
 export interface CardLink {

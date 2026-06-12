@@ -123,6 +123,13 @@ export function createDb(path: string): DB {
   if (!cardCols.some((c) => c.name === 'parent_card_id')) {
     db.exec('ALTER TABLE cards ADD COLUMN parent_card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL')
   }
+  const questionCols = db.prepare(`PRAGMA table_info(card_questions)`).all() as { name: string }[]
+  if (!questionCols.some((c) => c.name === 'kind')) {
+    db.exec("ALTER TABLE card_questions ADD COLUMN kind TEXT NOT NULL DEFAULT 'question' CHECK(kind IN ('question','review'))")
+  }
+  if (!questionCols.some((c) => c.name === 'resolution')) {
+    db.exec("ALTER TABLE card_questions ADD COLUMN resolution TEXT DEFAULT NULL CHECK(resolution IS NULL OR resolution IN ('approved','rejected','changes_requested'))")
+  }
   return db
 }
 
