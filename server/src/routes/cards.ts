@@ -20,6 +20,9 @@ const createSchema = z.object({
   priority: z.enum(PRIORITIES).optional(),
   worker_id: z.number().int().nullable().optional(),
   pr_url: z.string().optional(),
+  card_type: z.enum(['plan', 'build']).optional(),
+  plan_status: z.enum(['planning', 'review', 'approved', 'archived']).nullable().optional(),
+  parent_card_id: z.number().int().nullable().optional(),
 })
 
 const patchSchema = createSchema.partial().omit({ columnId: true })
@@ -32,7 +35,7 @@ const moveSchema = z.object({
 const FIELDS = [
   'title', 'repo', 'branch', 'goal', 'context', 'acceptance_criteria',
   'constraints', 'expected_output', 'do_not_do', 'priority', 'worker_id', 'pr_url',
-  'original_prompt',
+  'original_prompt', 'card_type', 'plan_status', 'parent_card_id',
 ] as const
 
 const importSchema = z.object({
@@ -79,15 +82,19 @@ export function cardsRoutes() {
       .prepare('SELECT COALESCE(MAX(position), -1) AS m FROM cards WHERE column_id = ?')
       .get(body.data.columnId) as { m: number }
     const d = body.data
+    const cardType = d.card_type ?? 'build'
+    const planStatus = cardType === 'plan' ? (d.plan_status ?? 'planning') : null
     const info = db.prepare(`
       INSERT INTO cards (board_id, column_id, position, title, repo, branch, goal, context,
-        acceptance_criteria, constraints, expected_output, do_not_do, priority, worker_id, pr_url)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        acceptance_criteria, constraints, expected_output, do_not_do, priority, worker_id, pr_url,
+        card_type, plan_status, parent_card_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       c.req.param('id'), d.columnId, max.m + 1, d.title, d.repo ?? '', d.branch ?? '',
       d.goal ?? '', d.context ?? '', d.acceptance_criteria ?? '', d.constraints ?? '',
       d.expected_output ?? '', d.do_not_do ?? '', d.priority ?? 'med',
-      d.worker_id ?? null, d.pr_url ?? ''
+      d.worker_id ?? null, d.pr_url ?? '',
+      cardType, planStatus, d.parent_card_id ?? null
     )
     const created = db.prepare('SELECT * FROM cards WHERE id = ?').get(info.lastInsertRowid) as any
     publish('CardCreated', { boardId: created.board_id, card: created })
@@ -149,6 +156,9 @@ export function cardsRoutes() {
       if (!worker) return c.json({ error: 'worker not found' }, 400)
     }
     const merged = { ...card, ...body.data }
+    if (merged.plan_status != null && merged.card_type !== 'plan') {
+      return c.json({ error: 'plan_status is only valid for plan cards' }, 400)
+    }
     db.prepare(`
       UPDATE cards SET ${FIELDS.map((f) => `${f} = ?`).join(', ')}, updated_at = datetime('now')
       WHERE id = ?
