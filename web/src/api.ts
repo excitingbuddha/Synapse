@@ -42,6 +42,8 @@ export const api = {
       req<Card>(`/cards/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     move: (id: number, columnId: number, position: number) =>
       req<Card>(`/cards/${id}/move`, { method: 'POST', body: JSON.stringify({ columnId, position }) }),
+    convert: (id: number, tasks: { title: string }[]) =>
+      req<Card[]>(`/cards/${id}/convert`, { method: 'POST', body: JSON.stringify({ tasks }) }),
     remove: (id: number) => req<void>(`/cards/${id}`, { method: 'DELETE' }),
   },
   prompt: {
