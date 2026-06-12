@@ -205,6 +205,37 @@ export function registerTools(server: McpServer, db: DB): void {
   )
 
   server.registerTool(
+    'get_ready_cards',
+    {
+      description:
+        'List available work: cards in the Ready lane that are not yet claimed, so an autonomous agent ' +
+        'can discover tasks to pick up without knowing card ids in advance. A card is "available" when it ' +
+        'is in the Ready column and has no worker assigned (worker_id is null). Done and Blocked cards are ' +
+        'never returned. Typical loop: register_worker -> get_ready_cards -> claim_card (the returned card ' +
+        'auto-moves to In Progress) -> get_card_prompt -> work. If the list is empty, wait and poll again later. ' +
+        'Returns the highest-priority, oldest cards first (urgent > high > med > low, then by position).',
+      inputSchema: { board_id: z.number().int() },
+    },
+    async ({ board_id }) => {
+      const board = db.prepare('SELECT id FROM boards WHERE id = ?').get(board_id)
+      if (!board) return err(`board ${board_id} not found`)
+      const ready = findColumn(db, board_id, 'Ready')
+      if (!ready) return ok([])
+      const order: Record<string, number> = { urgent: 0, high: 1, med: 2, low: 3 }
+      const cards = db
+        .prepare('SELECT * FROM cards WHERE board_id = ? AND column_id = ? AND worker_id IS NULL')
+        .all(board_id, ready.id) as any[]
+      cards.sort((a, b) => {
+        const pa = order[a.priority] ?? 2
+        const pb = order[b.priority] ?? 2
+        if (pa !== pb) return pa - pb
+        return a.position - b.position
+      })
+      return ok(cards.map((cd) => cardSummary(db, cd)))
+    }
+  )
+
+  server.registerTool(
     'get_card',
     {
       description:
@@ -274,7 +305,17 @@ export function registerTools(server: McpServer, db: DB): void {
       if (card.worker_id !== null && card.worker_id !== worker_id && force !== true) {
         return err(`card ${card_id} already claimed by worker ${card.worker_id}; pass force:true to reassign`)
       }
-      db.prepare("UPDATE cards SET worker_id = ?, updated_at = datetime('now') WHERE id = ?").run(worker_id, card_id)
+      const claimed = force === true
+        ? db.prepare("UPDATE cards SET worker_id = ?, updated_at = datetime('now') WHERE id = ?").run(worker_id, card_id)
+        : db
+            .prepare(
+              "UPDATE cards SET worker_id = ?, updated_at = datetime('now') WHERE id = ? AND (worker_id IS NULL OR worker_id = ?)",
+            )
+            .run(worker_id, card_id, worker_id)
+      if (claimed.changes === 0) {
+        const fresh = getCard(db, card_id)
+        return err(`card ${card_id} already claimed by worker ${fresh.worker_id}; pass force:true to reassign`)
+      }
       const current = columnName(db, card.column_id).toLowerCase()
       if (current === 'backlog' || current === 'ready') {
         const inProgress = findColumn(db, card.board_id, 'In Progress')

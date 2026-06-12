@@ -82,7 +82,7 @@ afterEach(() => {
 })
 
 describe('mcp endpoint', () => {
-  it('lists all 20 tools', async () => {
+  it('lists all 21 tools', async () => {
     const r = await mcpRequest('tools/list')
     expect(r.status).toBe(200)
     const rpc = await parseRpc(r)
@@ -90,7 +90,7 @@ describe('mcp endpoint', () => {
     expect(names).toEqual([
       'add_card_link', 'add_card_note', 'ask_question', 'claim_card', 'create_build_cards',
       'get_card', 'get_card_prompt', 'get_open_questions', 'get_opencode_task', 'get_plan_rollup',
-      'get_questions', 'get_reviews', 'list_boards', 'list_cards', 'list_plan_cards',
+      'get_questions', 'get_ready_cards', 'get_reviews', 'list_boards', 'list_cards', 'list_plan_cards',
       'mark_card_blocked', 'mark_card_done', 'register_worker', 'request_review', 'update_card_status',
     ])
   })
@@ -347,7 +347,54 @@ describe('mcp endpoint', () => {
     const allowed = await mcpRequest('tools/list', {}, { authorization: 'Bearer sekret' })
     expect(allowed.status).toBe(200)
     const rpc = await parseRpc(allowed)
-    expect(rpc.result.tools.length).toBe(20)
+    expect(rpc.result.tools.length).toBe(21)
+  })
+
+  describe('ready-lane polling', () => {
+    it('get_ready_cards lists unclaimed Ready cards and excludes others', async () => {
+      await callTool('update_card_status', { card_id: cardId, column: 'Ready' })
+      const { payload } = await callTool('get_ready_cards', { board_id: boardId })
+      expect(payload.map((c: any) => c.id)).toEqual([cardId])
+      expect(payload[0].column).toBe('Ready')
+    })
+
+    it('get_ready_cards excludes already claimed cards', async () => {
+      await callTool('update_card_status', { card_id: cardId, column: 'Ready' })
+      await callTool('claim_card', { card_id: cardId, worker_id: workerId })
+      const { payload } = await callTool('get_ready_cards', { board_id: boardId })
+      expect(payload).toEqual([])
+    })
+
+    it('get_ready_cards excludes Done and Blocked cards', async () => {
+      const second = await json(await post(`/api/boards/${boardId}/cards`, {
+        title: 'Blocked one', columnId: (await json(await app.request(`/api/boards/${boardId}`))).columns[0].id,
+      }))
+      await callTool('update_card_status', { card_id: cardId, column: 'Done' })
+      await callTool('update_card_status', { card_id: second.id, column: 'Blocked' })
+      const { payload } = await callTool('get_ready_cards', { board_id: boardId })
+      expect(payload).toEqual([])
+    })
+
+    it('get_ready_cards returns empty when no Ready cards exist', async () => {
+      const { payload } = await callTool('get_ready_cards', { board_id: boardId })
+      expect(payload).toEqual([])
+    })
+
+    it('get_ready_cards errors on unknown board', async () => {
+      const res = await callTool('get_ready_cards', { board_id: 9999 })
+      expect(res.isError).toBe(true)
+      expect(res.payload.error).toContain('not found')
+    })
+
+    it('a claimed Ready card moves to In Progress and a second claim is refused', async () => {
+      await callTool('update_card_status', { card_id: cardId, column: 'Ready' })
+      const first = await callTool('claim_card', { card_id: cardId, worker_id: workerId })
+      expect(first.payload.column).toBe('In Progress')
+      const w2 = await json(await post('/api/workers', { name: 'opencode-racer' }))
+      const second = await callTool('claim_card', { card_id: cardId, worker_id: w2.id })
+      expect(second.isError).toBe(true)
+      expect(second.payload.error).toContain('already claimed')
+    })
   })
 
   it('get_card and list_cards include card_type/plan_status/parent_card_id', async () => {
