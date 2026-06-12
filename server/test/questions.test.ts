@@ -85,4 +85,20 @@ describe('questions REST', () => {
     const res = await patch('/api/questions/99999', { answer: 'x' })
     expect(res.status).toBe(404)
   })
+
+  it('board cards include open_question_count', async () => {
+    await post(`/api/cards/${cardId}/questions`, { question: 'Q1' })
+    const q2 = await (await post(`/api/cards/${cardId}/questions`, { question: 'Q2' })).json()
+    await patch(`/api/questions/${q2.id}`, { status: 'dismissed' })
+    const cards = await (await app.request(`/api/boards/${boardId}/cards`)).json()
+    const target = cards.find((c: { id: number }) => c.id === cardId)
+    expect(target.open_question_count).toBe(1)
+  })
+
+  it('card detail includes questions array', async () => {
+    await post(`/api/cards/${cardId}/questions`, { question: 'Q1' })
+    const detail = await (await app.request(`/api/cards/${cardId}`)).json()
+    expect(detail.questions).toHaveLength(1)
+    expect(detail.questions[0].question).toBe('Q1')
+  })
 })

@@ -72,7 +72,10 @@ export function cardsRoutes() {
 
   r.get('/boards/:id/cards', (c) => {
     const rows = c.get('db')
-      .prepare('SELECT * FROM cards WHERE board_id = ? ORDER BY column_id, position')
+      .prepare(
+        `SELECT *, (SELECT COUNT(*) FROM card_questions q WHERE q.card_id = cards.id AND q.status = 'open') AS open_question_count
+         FROM cards WHERE board_id = ? ORDER BY column_id, position`,
+      )
       .all(c.req.param('id'))
     return c.json(rows)
   })
@@ -160,6 +163,9 @@ export function cardsRoutes() {
     const links = db
       .prepare('SELECT * FROM card_links WHERE card_id = ? ORDER BY position')
       .all(c.req.param('id'))
+    const questions = db
+      .prepare('SELECT * FROM card_questions WHERE card_id = ? ORDER BY created_at, id')
+      .all(card.id)
     if (card.card_type === 'plan') {
       const doneCol = doneColumnId(db, card.board_id)
       const children = db.prepare(
@@ -168,12 +174,12 @@ export function cardsRoutes() {
          WHERE c.parent_card_id = ? ORDER BY c.position`
       ).all(card.id) as { id: number; title: string; column_id: number; column_name: string }[]
       const childrenOut = children.map((ch) => ({ ...ch, done: ch.column_id === doneCol }))
-      return c.json({ ...card, links, children: childrenOut })
+      return c.json({ ...card, links, questions, children: childrenOut })
     }
     const parent = card.parent_card_id != null
       ? (db.prepare('SELECT id, title FROM cards WHERE id = ?').get(card.parent_card_id) as { id: number; title: string } | undefined) ?? null
       : null
-    return c.json({ ...card, links, parent })
+    return c.json({ ...card, links, questions, parent })
   })
 
   r.patch('/cards/:id', async (c) => {
