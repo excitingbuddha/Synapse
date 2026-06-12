@@ -66,6 +66,62 @@ describe('plan/build card fields', () => {
     expect(res.status).toBe(400)
   })
 
+  it('clears plan_status when converting plan to build', async () => {
+    const card = await json(await post(`/api/boards/${boardId}/cards`, {
+      title: 'Plan it', columnId: cols[0].id, card_type: 'plan',
+    }))
+    const res = await app.request(`/api/cards/${card.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ card_type: 'build' }),
+    })
+    expect(res.status).toBe(200)
+    const updated = await json(res)
+    expect(updated.card_type).toBe('build')
+    expect(updated.plan_status).toBe(null)
+  })
+
+  it('defaults plan_status when converting build to plan', async () => {
+    const card = await json(await post(`/api/boards/${boardId}/cards`, {
+      title: 'Build it', columnId: cols[0].id,
+    }))
+    const res = await app.request(`/api/cards/${card.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ card_type: 'plan' }),
+    })
+    expect(res.status).toBe(200)
+    const updated = await json(res)
+    expect(updated.card_type).toBe('plan')
+    expect(updated.plan_status).toBe('planning')
+  })
+
+  it('rejects explicit plan_status on a build card create', async () => {
+    const res = await post(`/api/boards/${boardId}/cards`, {
+      title: 'Build it', columnId: cols[0].id, plan_status: 'review',
+    })
+    expect(res.status).toBe(400)
+  })
+
+  it('rejects nonexistent parent_card_id on create', async () => {
+    const res = await post(`/api/boards/${boardId}/cards`, {
+      title: 'Child', columnId: cols[0].id, parent_card_id: 9999,
+    })
+    expect(res.status).toBe(400)
+  })
+
+  it('rejects self-referencing parent_card_id via PATCH', async () => {
+    const card = await json(await post(`/api/boards/${boardId}/cards`, {
+      title: 'Loop', columnId: cols[0].id,
+    }))
+    const res = await app.request(`/api/cards/${card.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ parent_card_id: card.id }),
+    })
+    expect(res.status).toBe(400)
+  })
+
   it('creates a card with a parent_card_id', async () => {
     const parent = await json(await post(`/api/boards/${boardId}/cards`, {
       title: 'Parent', columnId: cols[0].id, card_type: 'plan',

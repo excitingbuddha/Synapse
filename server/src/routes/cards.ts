@@ -82,7 +82,14 @@ export function cardsRoutes() {
       .prepare('SELECT COALESCE(MAX(position), -1) AS m FROM cards WHERE column_id = ?')
       .get(body.data.columnId) as { m: number }
     const d = body.data
+    if (d.parent_card_id != null) {
+      const parent = db.prepare('SELECT id FROM cards WHERE id = ?').get(d.parent_card_id)
+      if (!parent) return c.json({ error: 'parent card not found' }, 400)
+    }
     const cardType = d.card_type ?? 'build'
+    if (cardType !== 'plan' && d.plan_status != null) {
+      return c.json({ error: 'plan_status is only valid for plan cards' }, 400)
+    }
     const planStatus = cardType === 'plan' ? (d.plan_status ?? 'planning') : null
     const info = db.prepare(`
       INSERT INTO cards (board_id, column_id, position, title, repo, branch, goal, context,
@@ -155,9 +162,21 @@ export function cardsRoutes() {
       const worker = db.prepare('SELECT id FROM workers WHERE id = ?').get(body.data.worker_id)
       if (!worker) return c.json({ error: 'worker not found' }, 400)
     }
+    if (body.data.parent_card_id != null) {
+      if (body.data.parent_card_id === card.id) {
+        return c.json({ error: 'card cannot be its own parent' }, 400)
+      }
+      const parent = db.prepare('SELECT id FROM cards WHERE id = ?').get(body.data.parent_card_id)
+      if (!parent) return c.json({ error: 'parent card not found' }, 400)
+    }
     const merged = { ...card, ...body.data }
-    if (merged.plan_status != null && merged.card_type !== 'plan') {
-      return c.json({ error: 'plan_status is only valid for plan cards' }, 400)
+    if (merged.card_type === 'plan') {
+      if (merged.plan_status == null) merged.plan_status = 'planning'
+    } else {
+      if (body.data.plan_status != null) {
+        return c.json({ error: 'plan_status is only valid for plan cards' }, 400)
+      }
+      merged.plan_status = null
     }
     db.prepare(`
       UPDATE cards SET ${FIELDS.map((f) => `${f} = ?`).join(', ')}, updated_at = datetime('now')
