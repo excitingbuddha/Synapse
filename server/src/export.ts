@@ -15,6 +15,7 @@ export interface TaskExport {
   filename: string
   content: string
   cwd: string
+  sessionTitle: string
 }
 
 export function buildTaskExport(db: DB, cardId: number | string): TaskExport | null {
@@ -65,9 +66,12 @@ export function buildTaskExport(db: DB, cardId: number | string): TaskExport | n
     '',
   ]
 
+  const sessionTitle = `${worker?.name?.trim() || 'OC'} | ${card.title}`
+
   return {
     filename: `${card.id}-${slugify(card.title)}.md`,
     content: sections.join('\n'),
     cwd,
+    sessionTitle,
   }
 }

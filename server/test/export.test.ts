@@ -47,7 +47,8 @@ describe('opencode export', () => {
     expect(res.filename).toBe(`${cardId}-fix-odds-feed.md`)
     expect(res.path).toBe(join(tasksDir, res.filename))
     expect(existsSync(res.path)).toBe(true)
-    expect(res.command).toBe('cd excitingbuddha/synapse\nopencode')
+    expect(res.command).toContain('cd excitingbuddha/synapse')
+    expect(res.command).toContain('opencode')
     const content = readFileSync(res.path, 'utf8')
     expect(content).toContain('# Fix odds feed')
     expect(content).toContain('## Prompt')
@@ -75,7 +76,27 @@ describe('opencode export', () => {
       body: JSON.stringify({ worker_id: w.id }),
     })
     const res = await json(await post(`/api/cards/${cardId}/export/opencode`))
-    expect(res.command).toBe('cd /home/me/feed\nopencode')
+    expect(res.command).toContain('cd /home/me/feed')
+    expect(res.command).toContain('opencode')
+  })
+
+  it('sets a session title with worker name and task title', async () => {
+    const w = await json(await post('/api/workers', {
+      name: 'Feed Pipeline Agent', agent_type: 'opencode', default_working_dir: '/home/me/feed',
+    }))
+    await app.request(`/api/cards/${cardId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ worker_id: w.id }),
+    })
+    const res = await json(await post(`/api/cards/${cardId}/export/opencode`))
+    expect(res.sessionTitle).toBe('Feed Pipeline Agent | Fix odds feed')
+    expect(res.command).toContain('Feed Pipeline Agent | Fix odds feed')
+  })
+
+  it('falls back to OC when no worker is assigned for session title', async () => {
+    const res = await json(await post(`/api/cards/${cardId}/export/opencode`))
+    expect(res.sessionTitle).toBe('OC | Fix odds feed')
   })
 
   it('inserts an opencode-task card link', async () => {
