@@ -6,7 +6,8 @@ Synapse is a local-first, Trello-like board for orchestrating AI coding-agent
 work. Create cards, assign workers (agent profiles), generate copy-ready
 prompts, export tasks to OpenCode, and let agents read tasks and report progress
 back to the board over the Model Context Protocol (MCP) — all running on your
-machine with no external services.
+machine with no external services. Agents can also ask blocking questions when
+they need a human decision, and you answer them right from the card.
 
 ## Architecture
 
@@ -129,15 +130,30 @@ Add this to your `opencode.json` (project or `~/.config/opencode/`):
 
 Tools are exposed prefixed with the server name (e.g. `synapse_list_cards`):
 
-- **Read:** `list_boards`, `list_cards`, `get_card`, `get_card_prompt`, `get_opencode_task`
+- **Read:** `list_boards`, `list_cards`, `get_card`, `get_card_prompt`, `get_opencode_task`,
+  `get_questions`, `get_open_questions`
 - **Write:** `claim_card`, `update_card_status`, `add_card_note`, `add_card_link`,
-  `mark_card_blocked`, `mark_card_done`
+  `mark_card_blocked`, `mark_card_done`, `ask_question`
 
 Typical loop: `list_cards` (e.g. `column: "Ready"`) → `claim_card` (auto-moves
 Backlog/Ready cards to In Progress) → `get_card_prompt` → work → `add_card_note` /
 `add_card_link` for progress and the PR → `mark_card_done` or `mark_card_blocked`.
 Updates land in the same SQLite DB the web UI reads, so the board reflects them on
 its next refresh.
+
+### Agent questions
+
+When an agent hits a decision it can't make alone, it calls `ask_question` to
+post a blocking question on the card (optionally with `context` and `asked_by`,
+which defaults to the assigned worker). The card shows a **Needs Human Input**
+badge on the board, and the question appears in the card's detail panel under
+**Agent Questions**.
+
+You answer (or dismiss) the question right there; answers can carry your name.
+Agents poll `get_open_questions` to wait for a reply and read it back via
+`get_questions` — no human chat required. A question's lifecycle is
+intent-derived: providing an answer marks it answered, dismissing closes it
+without an answer, and reopening clears the prior answer so it surfaces again.
 
 ### Verify the connection
 
@@ -181,7 +197,8 @@ supply via the `headers` field in the `opencode.json` MCP config:
 The server exposes a WebSocket endpoint at `/ws`. Every REST write and MCP
 write tool publishes a typed event envelope (`{type, timestamp, payload}`)
 to all connected clients — e.g. `CardCreated`, `CardMoved`, `CardClaimed`,
-`WorkerUpdated`, `PromptFrozen`. The web UI subscribes and refetches board
+`WorkerUpdated`, `PromptFrozen`, `QuestionAsked`, `QuestionAnswered`,
+`QuestionDismissed`. The web UI subscribes and refetches board
 data (debounced) when an event for the current board arrives, so changes
 made by agents over MCP appear without a manual refresh.
 
