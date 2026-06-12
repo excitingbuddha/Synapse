@@ -82,15 +82,16 @@ afterEach(() => {
 })
 
 describe('mcp endpoint', () => {
-  it('lists all 14 tools', async () => {
+  it('lists all 19 tools', async () => {
     const r = await mcpRequest('tools/list')
     expect(r.status).toBe(200)
     const rpc = await parseRpc(r)
     const names = rpc.result.tools.map((t: any) => t.name).sort()
     expect(names).toEqual([
-      'add_card_link', 'add_card_note', 'ask_question', 'claim_card', 'get_card', 'get_card_prompt',
-      'get_open_questions', 'get_opencode_task', 'get_questions', 'list_boards', 'list_cards',
-      'mark_card_blocked', 'mark_card_done', 'update_card_status',
+      'add_card_link', 'add_card_note', 'ask_question', 'claim_card', 'create_build_cards',
+      'get_card', 'get_card_prompt', 'get_open_questions', 'get_opencode_task', 'get_plan_rollup',
+      'get_questions', 'get_reviews', 'list_boards', 'list_cards', 'list_plan_cards',
+      'mark_card_blocked', 'mark_card_done', 'request_review', 'update_card_status',
     ])
   })
 
@@ -274,6 +275,53 @@ describe('mcp endpoint', () => {
     })
   })
 
+  describe('review requests', () => {
+    it('request_review creates an open review defaulting asked_by to worker name', async () => {
+      await callTool('claim_card', { card_id: cardId, worker_id: workerId })
+      const { payload } = await callTool('request_review', {
+        card_id: cardId,
+        question: 'Please approve the migration plan',
+        context: 'Adds two columns',
+      })
+      expect(payload.kind).toBe('review')
+      expect(payload.status).toBe('open')
+      expect(payload.resolution).toBeNull()
+      expect(payload.asked_by).toBeTruthy()
+    })
+
+    it('get_reviews buckets reviews by status and excludes questions', async () => {
+      await callTool('ask_question', { card_id: cardId, question: 'Plain question' })
+      await callTool('request_review', { card_id: cardId, question: 'Review me' })
+      const { payload } = await callTool('get_reviews', { card_id: cardId })
+      expect(payload.open).toHaveLength(1)
+      expect(payload.open[0].question).toBe('Review me')
+      expect(payload.answered).toEqual([])
+      expect(payload.dismissed).toEqual([])
+    })
+
+    it('get_questions and get_open_questions exclude reviews', async () => {
+      await callTool('request_review', { card_id: cardId, question: 'Review me' })
+      const open = await callTool('get_open_questions', { card_id: cardId })
+      expect(open.payload).toEqual([])
+      const grouped = await callTool('get_questions', { card_id: cardId })
+      expect(grouped.payload.open).toEqual([])
+    })
+
+    it('get_reviews reflects a resolved review', async () => {
+      const created = await callTool('request_review', { card_id: cardId, question: 'Approve?' })
+      const r = await app.request(`/api/questions/${created.payload.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ resolution: 'approved', answer: 'LGTM', answered_by: 'human' }),
+      })
+      expect(r.status).toBe(200)
+      const { payload } = await callTool('get_reviews', { card_id: cardId })
+      expect(payload.open).toEqual([])
+      expect(payload.answered).toHaveLength(1)
+      expect(payload.answered[0]).toMatchObject({ resolution: 'approved', answer: 'LGTM' })
+    })
+  })
+
   it('enforces bearer token when SYNAPSE_MCP_TOKEN is set', async () => {
     process.env.SYNAPSE_MCP_TOKEN = 'sekret'
     const denied = await mcpRequest('tools/list')
@@ -283,6 +331,94 @@ describe('mcp endpoint', () => {
     const allowed = await mcpRequest('tools/list', {}, { authorization: 'Bearer sekret' })
     expect(allowed.status).toBe(200)
     const rpc = await parseRpc(allowed)
-    expect(rpc.result.tools.length).toBe(14)
+    expect(rpc.result.tools.length).toBe(19)
+  })
+
+  it('get_card and list_cards include card_type/plan_status/parent_card_id', async () => {
+    const { payload } = await callTool('get_card', { card_id: cardId })
+    expect(payload.card_type).toBe('build')
+    expect(payload.plan_status).toBeNull()
+    expect(payload.parent_card_id).toBeNull()
+    expect(payload.parent).toBeNull()
+    const list = await callTool('list_cards', { board_id: boardId })
+    expect(list.payload[0]).toMatchObject({ card_type: 'build', plan_status: null, parent_card_id: null })
+  })
+
+  it('add_card_link rejects non-http url and directs to add_card_note', async () => {
+    const bad = await callTool('add_card_link', { card_id: cardId, label: 'note', url: 'just some text' })
+    expect(bad.isError).toBe(true)
+    expect(bad.payload.error).toContain('add_card_note')
+    const card = await callTool('get_card', { card_id: cardId })
+    expect(card.payload.links).toHaveLength(0)
+  })
+
+  it('add_card_note stores plain text in url but as type note (not a link)', async () => {
+    const { payload } = await callTool('add_card_note', { card_id: cardId, note: 'plain text context' })
+    expect(payload.type).toBe('note')
+    expect(payload.url).toBe('plain text context')
+  })
+
+  describe('plan / build lineage', () => {
+    let planId: number
+    beforeEach(async () => {
+      const cols = (await json(await app.request(`/api/boards/${boardId}`))).columns
+      const plan = await json(await post(`/api/boards/${boardId}/cards`, {
+        title: 'Roadmap', columnId: cols[0].id, card_type: 'plan',
+        repo: 'excitingbuddha/synapse', goal: 'Ship feature',
+      }))
+      planId = plan.id
+    })
+
+    it('get_card on a plan returns children and rollup', async () => {
+      const before = await callTool('get_card', { card_id: planId })
+      expect(before.payload.card_type).toBe('plan')
+      expect(before.payload.children).toEqual([])
+      expect(before.payload.rollup).toEqual({ total: 0, done: 0, remaining: 0 })
+    })
+
+    it('create_build_cards creates linked children and is idempotent', async () => {
+      const created = await callTool('create_build_cards', {
+        card_id: planId, tasks: [{ title: 'Task A' }, { title: 'Task B' }],
+      })
+      expect(created.payload.created).toHaveLength(2)
+      expect(created.payload.created[0]).toMatchObject({ card_type: 'build', parent_card_id: planId })
+
+      const again = await callTool('create_build_cards', {
+        card_id: planId, tasks: [{ title: 'task a' }, { title: 'Task C' }],
+      })
+      expect(again.payload.created).toHaveLength(1)
+      expect(again.payload.created[0].title).toBe('Task C')
+
+      const rollup = await callTool('get_plan_rollup', { card_id: planId })
+      expect(rollup.payload.rollup.total).toBe(3)
+      expect(rollup.payload.rollup.done).toBe(0)
+      expect(rollup.payload.children).toHaveLength(3)
+    })
+
+    it('build card get_card returns its parent plan', async () => {
+      const created = await callTool('create_build_cards', { card_id: planId, tasks: [{ title: 'Child' }] })
+      const childId = created.payload.created[0].id
+      const child = await callTool('get_card', { card_id: childId })
+      expect(child.payload.card_type).toBe('build')
+      expect(child.payload.parent).toMatchObject({ id: planId, title: 'Roadmap' })
+    })
+
+    it('create_build_cards and get_plan_rollup error on a build card', async () => {
+      const bad = await callTool('create_build_cards', { card_id: cardId, tasks: [{ title: 'X' }] })
+      expect(bad.isError).toBe(true)
+      expect(bad.payload.error).toContain('not a plan')
+      const badRollup = await callTool('get_plan_rollup', { card_id: cardId })
+      expect(badRollup.isError).toBe(true)
+    })
+
+    it('list_plan_cards returns only plan cards, filterable by plan_status', async () => {
+      const all = await callTool('list_plan_cards', { board_id: boardId })
+      expect(all.payload).toHaveLength(1)
+      expect(all.payload[0]).toMatchObject({ id: planId, card_type: 'plan' })
+      const planning = await callTool('list_plan_cards', { board_id: boardId, plan_status: 'planning' })
+      expect(planning.payload).toHaveLength(1)
+      const approved = await callTool('list_plan_cards', { board_id: boardId, plan_status: 'approved' })
+      expect(approved.payload).toEqual([])
+    })
   })
 })
