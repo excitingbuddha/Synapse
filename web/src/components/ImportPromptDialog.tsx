@@ -10,15 +10,56 @@ type Props = {
   onCreated: (card: Card) => void
 }
 
-const SECTION_RE = /^\s*(?:#{1,6}\s+|\*\*)\s*(goal|objective|task|context|background|requirements|acceptance criteria|success criteria|constraints|expected output|deliverables|output|do not do|do not|don'ts|out of scope)\b/i
+const KNOWN_SECTIONS = [
+  'goal', 'objective', 'task', 'context', 'background', 'requirements',
+  'description', 'summary', 'details', 'notes', 'tasks', 'steps', 'implementation',
+  'acceptance criteria', 'success criteria', 'validation', 'testing', 'tests', 'test plan',
+  'constraints', 'risks', 'expected output', 'deliverables', 'output',
+  'do not do', 'do not', "don'ts", 'out of scope',
+]
+const KNOWN_RE = new RegExp(`^\\s*(?:#{1,6}\\s+|\\*\\*)\\s*(${KNOWN_SECTIONS.join('|')})\\b`, 'i')
+const HEADING_RE = /^\s*(?:#{1,6}\s+(.+?)\s*$|\*\*(.+?)\*\*:?\s*$)/
 
-function previewFields(text: string): string[] {
-  const found = new Set<string>()
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(SECTION_RE)
-    if (m) found.add(m[1].toLowerCase())
+type Preview = {
+  title: string
+  detected: string[]
+  unknownHeadings: string[]
+  hasLeadingText: boolean
+}
+
+function analyze(text: string): Preview {
+  const lines = text.split(/\r?\n/)
+  const detected = new Set<string>()
+  const unknownHeadings: string[] = []
+  let title = ''
+  let seenHeading = false
+  let leadingText = false
+
+  for (const line of lines) {
+    const h = line.match(HEADING_RE)
+    if (h) {
+      const label = (h[1] ?? h[2] ?? '').trim()
+      const h1 = line.match(/^#\s+(.+?)\s*$/)
+      if (h1 && !title) {
+        title = h1[1].replace(/^task:\s*/i, '').trim()
+        seenHeading = true
+        continue
+      }
+      const known = line.match(KNOWN_RE)
+      if (known) detected.add(known[1].toLowerCase())
+      else if (label) unknownHeadings.push(label)
+      seenHeading = true
+    } else if (!seenHeading && line.trim()) {
+      leadingText = true
+    }
   }
-  return [...found]
+
+  if (!title) {
+    const first = lines.find((l) => l.trim().length > 0)
+    if (first) title = first.replace(/^#+\s*/, '').replace(/^task:\s*/i, '').trim()
+  }
+
+  return { title, detected: [...detected], unknownHeadings, hasLeadingText: leadingText }
 }
 
 export default function ImportPromptDialog({ board, workers, onClose, onCreated }: Props) {
@@ -30,7 +71,7 @@ export default function ImportPromptDialog({ board, workers, onClose, onCreated 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const detected = useMemo(() => previewFields(prompt), [prompt])
+  const preview = useMemo(() => analyze(prompt), [prompt])
 
   async function create() {
     if (!prompt.trim()) {
@@ -73,10 +114,35 @@ export default function ImportPromptDialog({ board, workers, onClose, onCreated 
               autoFocus
             />
           </label>
-          {detected.length > 0 && (
-            <div className="import-detected">
-              <span className="muted">Detected sections:</span>
-              {detected.map((d) => <span key={d} className="import-chip">{d}</span>)}
+          {prompt.trim() && (
+            <div className="import-preview">
+              {preview.title && (
+                <div className="import-detected">
+                  <span className="muted">Detected title:</span>
+                  <span className="import-chip">{preview.title}</span>
+                </div>
+              )}
+              {preview.detected.length > 0 && (
+                <div className="import-detected">
+                  <span className="muted">Detected sections:</span>
+                  {preview.detected.map((d) => <span key={d} className="import-chip">{d}</span>)}
+                </div>
+              )}
+              {preview.unknownHeadings.length > 0 && (
+                <p className="import-warning">
+                  Unknown sections preserved in Context: {preview.unknownHeadings.join(', ')}
+                </p>
+              )}
+              {preview.detected.length === 0 && (
+                <p className="import-warning">
+                  No recognized sections found — the prompt body will be saved as Context.
+                </p>
+              )}
+              {preview.hasLeadingText && preview.detected.length > 0 && (
+                <p className="import-warning">
+                  Text before the first section will be added to Context.
+                </p>
+              )}
             </div>
           )}
           <div className="field-row">

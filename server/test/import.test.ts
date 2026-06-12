@@ -50,18 +50,86 @@ Do not remove session code yet`)
     expect(p.do_not_do).toContain('session code')
   })
 
-  it('returns empty strings when no sections match', () => {
-    const p = parsePrompt('Just a free-form note about the thing.')
+  it('folds a no-heading prompt into context instead of dropping it', () => {
+    const p = parsePrompt('Just a free-form note about the thing.\nSecond line of detail.')
     expect(p.goal).toBe('')
-    expect(p.context).toBe('')
     expect(p.acceptance_criteria).toBe('')
     expect(p.title).toBeTruthy()
+    expect(p.context).toContain('free-form note')
+    expect(p.context).toContain('Second line of detail')
   })
 
   it('derives title from first non-empty line when no h1', () => {
     const p = parsePrompt('Quick auth refactor\n## Goal\nAdd JWT')
     expect(p.title).toBe('Quick auth refactor')
     expect(p.goal).toContain('Add JWT')
+  })
+
+  it('recognizes bold-line headings', () => {
+    const p = parsePrompt('# T\n**Goal**\nShip it\n**Constraints**\nNo deps')
+    expect(p.goal).toContain('Ship it')
+    expect(p.constraints).toContain('No deps')
+  })
+
+  it('strips a leading "Task:" prefix from the h1 title', () => {
+    const p = parsePrompt('# Task: Wire up billing\n## Goal\nx')
+    expect(p.title).toBe('Wire up billing')
+  })
+
+  it('maps new heading aliases to existing fields', () => {
+    const p = parsePrompt(`# T
+## Description
+Some background detail
+## Testing
+Run the suite
+## Risks
+Might break prod`)
+    expect(p.context).toContain('Some background detail')
+    expect(p.acceptance_criteria).toContain('Run the suite')
+    expect(p.constraints).toContain('Might break prod')
+  })
+
+  it('preserves unknown headed sections in context instead of dropping them', () => {
+    const p = parsePrompt(`# T
+## Goal
+Do it
+## Rollout Plan
+Ship behind a flag
+## Open Questions
+Who owns this?`)
+    expect(p.goal).toContain('Do it')
+    expect(p.context).toContain('**Rollout Plan**')
+    expect(p.context).toContain('Ship behind a flag')
+    expect(p.context).toContain('**Open Questions**')
+    expect(p.context).toContain('Who owns this?')
+  })
+
+  it('appends recognized context before preserved unknown sections', () => {
+    const p = parsePrompt(`# T
+## Context
+Primary context
+## Misc
+Extra stuff`)
+    const idxCtx = p.context.indexOf('Primary context')
+    const idxMisc = p.context.indexOf('**Misc**')
+    expect(idxCtx).toBeGreaterThanOrEqual(0)
+    expect(idxMisc).toBeGreaterThan(idxCtx)
+  })
+
+  it('keeps {{placeholders}} literal (does not expand on import)', () => {
+    const p = parsePrompt('# T\n## Goal\nUse {{repo}} and {{branch}}')
+    expect(p.goal).toContain('{{repo}}')
+    expect(p.goal).toContain('{{branch}}')
+  })
+
+  it('accumulates repeated same-name headings into one field', () => {
+    const p = parsePrompt('# T\n## Goal\nFirst\n## Goal\nSecond')
+    expect(p.goal).toBe('First\nSecond')
+  })
+
+  it('accumulates aliases that map to the same field', () => {
+    const p = parsePrompt('# T\n## Goal\nPrimary goal\n## Objective\nSecondary')
+    expect(p.goal).toBe('Primary goal\nSecondary')
   })
 })
 
