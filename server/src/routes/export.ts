@@ -47,12 +47,13 @@ export function exportRoutes() {
       .run(id, task.filename, path, 'opencode-task', max.m + 1)
     const link = db.prepare('SELECT * FROM card_links WHERE id = ?').get(info.lastInsertRowid)
 
-    const command = `cd ${task.cwd}\nopencode`
+    const titleEscaped = task.sessionTitle.replace(/'/g, "'\\''")
+    const command = `cd ${task.cwd}\nprintf '\\033]0;%s\\007' '${titleEscaped}'\nopencode`
 
     const card = db.prepare('SELECT board_id FROM cards WHERE id = ?').get(id) as any
     publish('OpenCodeExported', { boardId: card?.board_id, cardId: id, filename: task.filename, link })
 
-    return c.json({ path, filename: task.filename, command, link }, 201)
+    return c.json({ path, filename: task.filename, command, sessionTitle: task.sessionTitle, link }, 201)
   })
 
   return r
