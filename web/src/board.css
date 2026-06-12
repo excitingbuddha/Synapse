@@ -177,7 +177,24 @@
 .add-card:hover { background: rgba(255, 255, 255, 0.04); color: var(--text-2); border-color: rgba(255,255,255,0.18); }
 .ghost { background: none; border: none; color: var(--muted); transition: color 150ms; }
 .ghost:hover { color: var(--text); }
-.empty-state { padding: 60px; text-align: center; color: var(--muted); }
+.empty-state { padding: 60px; text-align: center; color: var(--muted); max-width: 520px; margin: 0 auto; }
+.empty-state h2 { color: var(--text); margin-bottom: 12px; }
+.empty-state p { line-height: 1.6; margin-bottom: 10px; }
+.empty-state button { margin-top: 12px; }
+.add-column-form {
+  flex-shrink: 0; width: 220px; display: flex; flex-direction: column; gap: 8px;
+  border: 2px dashed var(--border); border-radius: var(--radius-panel); padding: 14px;
+}
+.add-column-form input {
+  background: var(--bg-2, rgba(255,255,255,0.05)); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 8px; color: var(--text);
+}
+.add-column-form .row { display: flex; gap: 8px; }
+.column-rename {
+  background: var(--bg-2, rgba(255,255,255,0.05)); border: 1px solid var(--border);
+  border-radius: 6px; padding: 2px 6px; color: var(--text);
+  font: inherit; font-weight: 600; width: 100%;
+}
 .add-column {
   flex-shrink: 0; width: 220px; border: 2px dashed var(--border);
   background: none; border-radius: var(--radius-panel); padding: 14px;
@@ -185,3 +202,77 @@
   transition: background 150ms, color 150ms, border-color 150ms;
 }
 .add-column:hover { background: rgba(255, 255, 255, 0.03); color: var(--text-2); border-color: rgba(255,255,255,0.18); }
+
+/* ---------- View toggle ---------- */
+.view-toggle {
+  display: inline-flex; align-self: stretch; align-items: stretch;
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: var(--radius-panel); box-shadow: var(--shadow-panel);
+  overflow: hidden;
+}
+.view-toggle button {
+  background: none; border: none; color: var(--muted);
+  padding: 0 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background 150ms, color 150ms;
+}
+.view-toggle button:hover { background: var(--surface-2); color: var(--text-2); }
+.view-toggle button[aria-pressed='true'] {
+  background: var(--surface-3); color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--blue);
+}
+
+/* ---------- Plan view ---------- */
+.plan-lane { --col-accent: var(--purple); }
+.plan-lane[data-status='planning'] { --col-accent: var(--gray); }
+.plan-lane[data-status='review'] { --col-accent: var(--amber); }
+.plan-lane[data-status='approved'] { --col-accent: var(--green); }
+.plan-lane[data-status='archived'] { --col-accent: var(--muted); }
+.plan-card {
+  background: var(--surface-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  padding: 12px;
+  cursor: pointer;
+  display: flex; flex-direction: column; gap: 8px;
+  transition: transform 150ms, box-shadow 150ms, border-color 150ms;
+}
+.plan-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.plan-card select {
+  background: var(--bg-2, rgba(255,255,255,0.05)); border: 1px solid var(--border);
+  border-radius: 8px; padding: 4px 8px; color: var(--text); font: inherit; font-size: 12px;
+}
+.rollup-bar {
+  height: 6px; border-radius: 999px; overflow: hidden;
+  background: var(--surface-1); border: 1px solid var(--border-soft);
+}
+.rollup-fill {
+  height: 100%; background: var(--green);
+  transition: width 200ms ease;
+}
+.ready-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
+  color: #86EFAC;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: 999px; padding: 2px 8px;
+}
+
+/* ---------- Detail panel: children & task generation ---------- */
+.child-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 0; font-size: 13px; color: var(--text-2);
+}
+.task-gen-row {
+  display: flex; gap: 8px; margin-bottom: 10px;
+}
+.link-like {
+  background: none; border: none; padding: 0;
+  color: var(--blue); cursor: pointer; font: inherit;
+  text-align: left; transition: color 150ms;
+}
+.link-like:hover { color: #93C5FD; text-decoration: underline; }

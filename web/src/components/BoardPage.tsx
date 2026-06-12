@@ -6,12 +6,19 @@ import {
 } from '@dnd-kit/core'
 import { api } from '../api'
 import { useRealtimeEvents } from '../realtime/useRealtime'
-import type { BoardDetail, Card, Worker } from '../types'
+import type { BoardDetail, Card, PlanStatus, Worker } from '../types'
 import ColumnLane from './ColumnLane'
 import CardItem from './CardItem'
 import CardDetailPanel from './CardDetailPanel'
 import ImportPromptDialog from './ImportPromptDialog'
 import '../board.css'
+
+const PLAN_LANES: { key: PlanStatus; label: string }[] = [
+  { key: 'planning', label: 'Planning' },
+  { key: 'review', label: 'Review' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'archived', label: 'Archived' },
+]
 
 export default function BoardPage() {
   const { boardId } = useParams()
@@ -21,7 +28,9 @@ export default function BoardPage() {
   const [workers, setWorkers] = useState<Worker[]>([])
   const [activeCard, setActiveCard] = useState<Card | null>(null)
   const [openCardId, setOpenCardId] = useState<number | null>(null)
+  const [createColumnId, setCreateColumnId] = useState<number | null>(null)
   const [importing, setImporting] = useState(false)
+  const [view, setView] = useState<'build' | 'plan'>('build')
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
   const reload = useCallback(() => {
@@ -86,13 +95,6 @@ export default function BoardPage() {
     }
   }
 
-  async function addCard(columnId: number) {
-    const title = window.prompt('Card title?')
-    if (!title) return
-    await api.cards.create(id, { title, columnId })
-    setCards(await api.cards.list(id))
-  }
-
   if (!board) return null
 
   const columnByName = (name: string) =>
@@ -131,32 +133,98 @@ export default function BoardPage() {
             <span className="metric-value green">{metrics.doneToday}</span>
           </div>
         </div>
+        <div className="view-toggle" role="group" aria-label="View">
+          <button
+            type="button"
+            aria-pressed={view === 'build'}
+            onClick={() => setView('build')}
+          >Build</button>
+          <button
+            type="button"
+            aria-pressed={view === 'plan'}
+            onClick={() => setView('plan')}
+          >Plan</button>
+        </div>
         <button className="import-btn" onClick={() => setImporting(true)}>Import Prompt</button>
       </div>
-      <div className="board">
-        {board.columns.map((col) => (
-          <ColumnLane
-            key={col.id}
-            column={col}
-            cards={cards.filter((c) => c.column_id === col.id)}
-            workers={workers}
-            onAddCard={() => addCard(col.id)}
-            onOpenCard={setOpenCardId}
-            onColumnsChanged={reload}
-          />
-        ))}
-        <button
-          className="add-column"
-          onClick={async () => {
-            const name = window.prompt('Column name?')
-            if (!name) return
-            await api.columns.create(id, name)
-            reload()
-          }}
-        >
-          + Add column
-        </button>
-      </div>
+      {view === 'build' ? (
+        <div className="board">
+          {board.columns.map((col) => (
+            <ColumnLane
+              key={col.id}
+              column={col}
+              cards={cards.filter((c) => c.column_id === col.id && (c.card_type ?? 'build') === 'build')}
+              workers={workers}
+              onAddCard={() => setCreateColumnId(col.id)}
+              onOpenCard={setOpenCardId}
+              onColumnsChanged={reload}
+            />
+          ))}
+          <AddColumn onAdd={async (name) => { await api.columns.create(id, name); reload() }} />
+        </div>
+      ) : (
+        <div className="board">
+          {PLAN_LANES.map((lane) => (
+            <div className="column plan-lane" data-status={lane.key} key={lane.key}>
+              <header>
+                <h2>{lane.label}</h2>
+                <span className="count">
+                  {cards.filter((c) => c.card_type === 'plan' && (c.plan_status ?? 'planning') === lane.key).length}
+                </span>
+              </header>
+              <div className="cards">
+                {cards
+                  .filter((c) => c.card_type === 'plan' && (c.plan_status ?? 'planning') === lane.key)
+                  .map((plan) => {
+                    const children = cards.filter((c) => c.parent_card_id === plan.id)
+                    const total = children.length
+                    const done = doneCol
+                      ? children.filter((c) => c.column_id === doneCol.id).length
+                      : 0
+                    const pct = total > 0 ? Math.round((done / total) * 100) : 0
+                    return (
+                      <div className="plan-card" key={plan.id} onClick={() => setOpenCardId(plan.id)}>
+                        <div className="card-title">{plan.title}</div>
+                        <div className="card-meta">
+                          <span className="repo">{done}/{total}</span>
+                          {total > 0 && done === total && (
+                            <span className="ready-badge">🟢 Ready To Close</span>
+                          )}
+                        </div>
+                        <div className="rollup-bar">
+                          <div className="rollup-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                        <select
+                          value={plan.plan_status ?? 'planning'}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            e.stopPropagation()
+                            api.cards.update(plan.id, { plan_status: e.target.value as PlanStatus }).then(reload)
+                          }}
+                        >
+                          {PLAN_LANES.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
+                        </select>
+                      </div>
+                    )
+                  })}
+              </div>
+              {lane.key === 'planning' && (
+                <NewPlan
+                  onAdd={async (title) => {
+                    const created = await api.cards.create(id, {
+                      title,
+                      columnId: board.columns[0].id,
+                      card_type: 'plan',
+                    })
+                    reload()
+                    setOpenCardId(created.id)
+                  }}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       </div>
       <DragOverlay>
         {activeCard && <CardItem card={activeCard} workers={workers} overlay />}
@@ -178,9 +246,86 @@ export default function BoardPage() {
           cardId={openCardId}
           board={board}
           workers={workers}
+          onOpenCard={setOpenCardId}
           onClose={() => { setOpenCardId(null); reload() }}
         />
       )}
+      {createColumnId !== null && (
+        <CardDetailPanel
+          createColumnId={createColumnId}
+          board={board}
+          workers={workers}
+          onOpenCard={setOpenCardId}
+          onCreated={() => reload()}
+          onClose={() => { setCreateColumnId(null); reload() }}
+        />
+      )}
     </DndContext>
+  )
+}
+
+function NewPlan({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
+  const [editing, setEditing] = useState(false)
+  const [title, setTitle] = useState('')
+
+  if (!editing) {
+    return (
+      <button className="add-card" onClick={() => setEditing(true)}>+ New plan</button>
+    )
+  }
+  return (
+    <form
+      className="add-column-form"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!title.trim()) return
+        await onAdd(title.trim())
+        setTitle('')
+        setEditing(false)
+      }}
+    >
+      <input
+        autoFocus
+        placeholder="Plan title"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') { setEditing(false); setTitle('') } }}
+        onBlur={() => { if (!title.trim()) { setEditing(false); setTitle('') } }}
+      />
+      <button type="submit" disabled={!title.trim()}>Create</button>
+    </form>
+  )
+}
+
+function AddColumn({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState('')
+
+  if (!editing) {
+    return (
+      <button className="add-column" onClick={() => setEditing(true)}>+ Add column</button>
+    )
+  }
+  return (
+    <form
+      className="add-column-form"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!name.trim()) return
+        await onAdd(name.trim())
+        setName('')
+        setEditing(false)
+      }}
+    >
+      <input
+        autoFocus
+        placeholder="Column name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') { setEditing(false); setName('') } }}
+        onBlur={() => { if (!name.trim()) { setEditing(false); setName('') } }}
+      />
+      <button type="submit" disabled={!name.trim()}>Add</button>
+    </form>
   )
 }
