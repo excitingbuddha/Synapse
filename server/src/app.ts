@@ -7,6 +7,7 @@ import { cardsRoutes } from './routes/cards'
 import { promptRoutes } from './routes/prompt'
 import { linksRoutes } from './routes/links'
 import { workersRoutes } from './routes/workers'
+import { questionsRoutes } from './routes/questions'
 import { exportRoutes } from './routes/export'
 import { buildMcpServer } from './mcp/server'
 import { wsHandler } from './realtime/websocket'
@@ -25,6 +26,7 @@ export function createApp(db: DB) {
   app.route('/api', promptRoutes())
   app.route('/api', linksRoutes())
   app.route('/api', workersRoutes())
+  app.route('/api', questionsRoutes())
   app.route('/api', exportRoutes())
   app.get('/ws', wsHandler)
   app.all('/mcp', async (c) => {
