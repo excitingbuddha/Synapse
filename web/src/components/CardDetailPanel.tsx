@@ -384,10 +384,15 @@ export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, bo
             card={card}
             onClose={() => setGenOpen(false)}
             onGenerate={async (titles) => {
-              await api.cards.convert(card.id, titles.map((title) => ({ title })))
-              setGenOpen(false)
-              await reload()
-              toast.success('Tasks created')
+              try {
+                await api.cards.convert(card.id, titles.map((title) => ({ title })))
+                setGenOpen(false)
+                await reload()
+                toast.success('Tasks created')
+              } catch (e) {
+                const msg = e instanceof Error ? e.message : String(e)
+                toast.error(`Task generation failed: ${msg}`)
+              }
             }}
           />
         )}
