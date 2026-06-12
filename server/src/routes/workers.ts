@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Env } from '../app'
+import type { DB } from '../db'
 import { publish } from '../realtime/publisher'
 
 const createSchema = z.object({
@@ -13,6 +14,44 @@ const createSchema = z.object({
   active: z.boolean().optional(),
 })
 const patchSchema = createSchema.partial()
+
+const registerSchema = z.object({
+  name: z.string(),
+  agent_type: z.string().optional(),
+  model: z.string().optional(),
+  environment: z.string().optional(),
+  default_working_dir: z.string().optional(),
+  notes: z.string().optional(),
+})
+
+export type RegisterWorkerInput = z.infer<typeof registerSchema>
+
+export function registerWorker(db: DB, input: RegisterWorkerInput): { worker: any; created: boolean } {
+  const name = input.name.trim()
+  if (!name) throw new Error('name is required')
+
+  return db.transaction(() => {
+    const existing = db
+      .prepare('SELECT * FROM workers WHERE name = ? ORDER BY id LIMIT 1')
+      .get(name)
+    if (existing) return { worker: existing, created: false }
+
+    const info = db
+      .prepare(
+        'INSERT INTO workers(name, agent_type, model, environment, default_working_dir, notes, active) VALUES(?, ?, ?, ?, ?, ?, 1)'
+      )
+      .run(
+        name,
+        input.agent_type ?? '',
+        input.model ?? '',
+        input.environment ?? '',
+        input.default_working_dir ?? '',
+        input.notes ?? ''
+      )
+    const worker = db.prepare('SELECT * FROM workers WHERE id = ?').get(info.lastInsertRowid)
+    return { worker, created: true }
+  })()
+}
 
 const FIELDS = ['name', 'agent_type', 'model', 'environment', 'default_working_dir', 'notes'] as const
 
@@ -35,6 +74,16 @@ export function workersRoutes() {
     const worker = c.get('db').prepare('SELECT * FROM workers WHERE id = ?').get(info.lastInsertRowid)
     publish('WorkerUpdated', { worker })
     return c.json(worker, 201)
+  })
+
+  r.post('/workers/register', async (c) => {
+    const parsed = registerSchema.safeParse(await c.req.json().catch(() => ({})))
+    if (!parsed.success) return c.json({ error: 'invalid body' }, 400)
+    if (!parsed.data.name.trim()) return c.json({ error: 'name is required' }, 400)
+    const db = c.get('db')
+    const result = registerWorker(db, parsed.data)
+    if (result.created) publish('WorkerUpdated', { worker: result.worker })
+    return c.json(result, 200)
   })
 
   r.patch('/workers/:id', async (c) => {

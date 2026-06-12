@@ -43,6 +43,53 @@ describe('workers', () => {
   it('rejects missing name', async () => {
     expect((await post('/api/workers', {})).status).toBe(400)
   })
+
+  it('register creates a new worker', async () => {
+    const res = await post('/api/workers/register', { name: 'Match Listing Agent' })
+    expect(res.status).toBe(200)
+    const body = await json(res)
+    expect(body.created).toBe(true)
+    expect(body.worker.id).toBeGreaterThan(0)
+    expect(body.worker.name).toBe('Match Listing Agent')
+  })
+
+  it('register reuses an existing worker by name', async () => {
+    const first = await json(await post('/api/workers/register', { name: 'Feed Pipeline Agent' }))
+    const second = await json(await post('/api/workers/register', { name: 'Feed Pipeline Agent' }))
+    expect(first.created).toBe(true)
+    expect(second.created).toBe(false)
+    expect(second.worker.id).toBe(first.worker.id)
+  })
+
+  it('register is idempotent under repeated calls (one row)', async () => {
+    for (let i = 0; i < 5; i++) {
+      await post('/api/workers/register', { name: 'OpenCode Agent Alpha' })
+    }
+    const row = db.prepare("SELECT COUNT(*) AS n FROM workers WHERE name = ?").get('OpenCode Agent Alpha') as { n: number }
+    expect(row.n).toBe(1)
+  })
+
+  it('register trims the name so " Agent " and "Agent" are the same worker', async () => {
+    const spaced = await json(await post('/api/workers/register', { name: ' Agent ' }))
+    const tight = await json(await post('/api/workers/register', { name: 'Agent' }))
+    expect(tight.created).toBe(false)
+    expect(tight.worker.id).toBe(spaced.worker.id)
+    expect(spaced.worker.name).toBe('Agent')
+  })
+
+  it('register rejects a blank name', async () => {
+    const res = await post('/api/workers/register', { name: '   ' })
+    expect(res.status).toBe(400)
+  })
+
+  it('register reuses the lowest id when duplicate names already exist', async () => {
+    const a = db.prepare("INSERT INTO workers(name) VALUES('Dup')").run()
+    const b = db.prepare("INSERT INTO workers(name) VALUES('Dup')").run()
+    expect(Number(b.lastInsertRowid)).toBeGreaterThan(Number(a.lastInsertRowid))
+    const body = await json(await post('/api/workers/register', { name: 'Dup' }))
+    expect(body.created).toBe(false)
+    expect(body.worker.id).toBe(Number(a.lastInsertRowid))
+  })
 })
 
 describe('links', () => {
