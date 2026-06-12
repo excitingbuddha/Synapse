@@ -116,6 +116,38 @@ describe('mcp endpoint', () => {
     expect(res.isError).toBe(true)
   })
 
+  it('register_worker works before any board or card exists (startup-first)', async () => {
+    const freshDb = createDb(':memory:')
+    const freshApp = createApp(freshDb)
+    const freshCall = async (name: string, args: any = {}) => {
+      const r = await freshApp.request('/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+      })
+      const rpc = await parseRpc(r)
+      const payload = JSON.parse(rpc.result.content[0].text)
+      return { payload, isError: rpc.result.isError === true }
+    }
+    const init = await freshCall('register_worker', { name: 'Bootstrap Agent' })
+    expect(init.isError).toBe(false)
+    expect(init.payload.created).toBe(true)
+    expect(init.payload.worker.id).toBe(1)
+    expect(init.payload.worker.name).toBe('Bootstrap Agent')
+
+    const again = await freshCall('register_worker', { name: 'Bootstrap Agent' })
+    expect(again.payload.created).toBe(false)
+    expect(again.payload.worker.id).toBe(1)
+  })
+
+  it('registered worker is immediately usable by claim_card', async () => {
+    const r = await callTool('register_worker', { name: 'Claimer' })
+    const wid = r.payload.worker.id
+    const { payload } = await callTool('claim_card', { card_id: cardId, worker_id: wid })
+    expect(payload.column).toBe('In Progress')
+    expect(payload.worker.id).toBe(wid)
+  })
+
   it('list_cards filters by column name', async () => {
     const { payload } = await callTool('list_cards', { board_id: boardId, column: 'backlog' })
     expect(payload).toHaveLength(1)
