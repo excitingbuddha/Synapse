@@ -14,6 +14,9 @@ export const EVENT_TYPES = [
   'PromptFrozen',
   'PromptRegenerated',
   'OpenCodeExported',
+  'QuestionAsked',
+  'QuestionAnswered',
+  'QuestionDismissed',
 ] as const
 
 export type EventType = (typeof EVENT_TYPES)[number]
