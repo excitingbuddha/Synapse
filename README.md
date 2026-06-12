@@ -164,16 +164,60 @@ Add this to your `opencode.json` (project or `~/.config/opencode/`):
 
 Tools are exposed prefixed with the server name (e.g. `synapse_list_cards`):
 
-- **Read:** `list_boards`, `list_cards`, `get_card`, `get_card_prompt`, `get_opencode_task`,
-  `get_questions`, `get_open_questions`
+- **Read:** `list_boards`, `list_cards`, `get_ready_cards`, `list_plan_cards`, `get_card`,
+  `get_plan_rollup`, `get_card_prompt`, `get_opencode_task`, `get_questions`,
+  `get_open_questions`, `get_reviews`
 - **Write:** `register_worker`, `claim_card`, `update_card_status`, `add_card_note`, `add_card_link`,
-  `mark_card_blocked`, `mark_card_done`, `ask_question`
+  `create_build_cards`, `mark_card_blocked`, `mark_card_done`, `ask_question`,
+  `request_review`
 
-Typical loop: `list_cards` (e.g. `column: "Ready"`) → `claim_card` (auto-moves
-Backlog/Ready cards to In Progress) → `get_card_prompt` → work → `add_card_note` /
-`add_card_link` for progress and the PR → `mark_card_done` or `mark_card_blocked`.
-Updates land in the same SQLite DB the web UI reads, so the board reflects them on
-its next refresh.
+Typical loop: `get_ready_cards` → `claim_card` (auto-moves Backlog/Ready cards to
+In Progress) → `get_card_prompt` → work → `add_card_note` / `add_card_link` for
+progress and the PR → `mark_card_done` or `mark_card_blocked`. Updates land in the
+same SQLite DB the web UI reads, so the board reflects them on its next refresh.
+
+### Plan vs build cards
+
+Every card has a `card_type`: **`plan`** (planning/specification work) or
+**`build`** (execution work). MCP card responses include `card_type`,
+`plan_status` (`planning | review | approved | archived`, plans only), and
+`parent_card_id` so agents never have to infer lineage from notes.
+
+- `get_card` on a **build** card includes `parent` (`{id, title, plan_status}`)
+  when it was generated from a plan — read the parent plan before starting.
+- `get_card` on a **plan** card includes `children` (its build tasks, each with
+  `done`) and a `rollup` (`{total, done, remaining}`).
+- `list_plan_cards` lists a board's plan cards, optionally filtered by `plan_status`.
+- `get_plan_rollup` returns a plan's children and progress counts.
+- `create_build_cards` turns a plan into linked build cards (`parent_card_id`
+  set automatically; duplicate titles are skipped, so it is safe to retry).
+
+### Polling for work (autonomous agent loop)
+
+`get_ready_cards {board_id}` returns Ready-lane cards that have no worker
+assigned, ordered by priority (urgent first) then position. Done, Blocked, and
+already-claimed cards are excluded. Use this — not `list_cards column: "Ready"` —
+when an agent autonomously wants to pick up the next piece of work:
+
+```
+1. synapse_register_worker name="OpenCode Agent"
+2. synapse_get_ready_cards board_id=1
+   -> []                              // nothing to do, wait and retry
+   -> [{id: 42, title: "Fix odds feed", priority: "high", ...}]
+3. synapse_claim_card card_id=42, worker_id=7
+   -> card moves to In Progress; claim is atomic — a second agent that
+      races will get "already claimed"
+4. synapse_get_card_prompt card_id=42
+5. ... do the work ...
+6. synapse_mark_card_done card_id=42, branch="fix/odds", pr_url=..., repo=...
+7. goto 2
+```
+
+Two agents polling the same board will never receive the same card: `claim_card`
+uses a conditional UPDATE and refuses if another worker is already assigned
+(pass `force: true` to override).
+
+### Agent workflow examples
 
 **Startup / self-registration**
 
@@ -185,6 +229,44 @@ synapse_register_worker name="OpenCode Agent Alpha"
 # -> { "worker": { "id": 7, "name": "OpenCode Agent Alpha", ... }, "created": true }
 # calling again returns the same worker with "created": false
 ```
+
+**Start work**
+
+1. `get_ready_cards {board_id}` to discover unclaimed work (or `list_cards` with
+   your `worker_id` to find cards already assigned to you)
+2. `claim_card` → `get_card`
+3. If the card has a `parent` plan, `get_card` the parent and read it first
+4. `get_card_prompt` and start working
+
+**Ask for help (blocking question)**
+
+1. `ask_question {card_id, question, context}` — surfaces the card as needing human input
+2. Poll `get_open_questions {card_id}` until it returns empty
+3. `get_questions {card_id}` and read the `answered` bucket; continue
+
+**Finish work**
+
+1. `mark_card_done {card_id, branch, pr_url, repo, summary}` — moves the card to
+   Done and persists `branch`/`pr_url`/`repo` on the card (the summary becomes a
+   completion note). Do not record the PR URL only as a note.
+
+### Notes vs links vs questions
+
+- **Notes** (`add_card_note`) — passive plain-text context and progress updates.
+  Rendered as text, never as clickable links.
+- **Links** (`add_card_link`) — real `http(s)` URLs only; plain text is rejected
+  with a pointer to `add_card_note`. PR links (`type: "pr"` or a GitHub
+  `/pull/<n>` URL) also populate the card's `pr_url` field.
+- **Questions** (`ask_question`) — actionable blockers that need a human answer.
+  Never use a note for a blocking question.
+
+### Agent status (gap)
+
+There is currently no agent status/heartbeat surface (set status, heartbeat,
+current card, idle). Column moves (`update_card_status`, `mark_card_blocked`)
+are the progress signal today. Recommended minimal next tool: a
+`set_worker_status {worker_id, status, card_id?}` MCP tool backed by a
+`workers.status` column, plus a `WorkerUpdated` event.
 
 ### Agent questions
 
@@ -199,6 +281,21 @@ Agents poll `get_open_questions` to wait for a reply and read it back via
 `get_questions` — no human chat required. A question's lifecycle is
 intent-derived: providing an answer marks it answered, dismissing closes it
 without an answer, and reopening clears the prior answer so it surfaces again.
+
+### Review requests
+
+When an agent wants a human to review its work, it calls `request_review
+{card_id, question, context}` to post a review request on the card. Review
+requests share the card_questions table with agent questions but carry
+`kind: "review"` (vs `kind: "question"`), so the two never mix: `get_questions`
+and `get_open_questions` return only questions, while `get_reviews {card_id}`
+returns only reviews, bucketed by status (`open`, `answered`, `dismissed`).
+
+A human resolves a review by setting a `resolution`
+(`approved | rejected | changes_requested`) along with optional free-text
+feedback in `answer`. The agent polls
+`get_reviews` and reads the resolved review back from the `answered` bucket,
+where each entry includes its `resolution` and `answer`.
 
 ### Notifications
 
