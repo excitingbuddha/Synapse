@@ -4,6 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { DB } from '../db'
 import { renderPrompt } from '../prompt'
 import { publish } from '../realtime/publisher'
+import { registerWorker } from '../routes/workers'
 
 type Result = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -676,7 +677,33 @@ export function registerTools(server: McpServer, db: DB): void {
       for (const child of created) {
         publish('CardCreated', { boardId: plan.board_id, card: child })
       }
-       return ok({ created: created.map((cd) => cardSummary(db, cd)) })
-     }
-   )
+      return ok({ created: created.map((cd) => cardSummary(db, cd)) })
+    }
+  )
+
+  server.registerTool(
+    'register_worker',
+    {
+      description:
+        'Register an agent worker by friendly name (create-or-get). Returns the worker and whether it was created. ' +
+        'Safe to call repeatedly on startup; reuses an existing worker with the same name.',
+      inputSchema: {
+        name: z.string().describe('Friendly worker name, e.g. "Match Listing Agent".'),
+        agent_type: z.string().optional(),
+        model: z.string().optional(),
+        environment: z.string().optional(),
+        default_working_dir: z.string().optional(),
+        notes: z.string().optional(),
+      },
+    },
+    async (args) => {
+      try {
+        const result = registerWorker(db, args as any)
+        if (result.created) publish('WorkerUpdated', { worker: result.worker })
+        return ok(result)
+      } catch (e) {
+        return err(e instanceof Error ? e.message : 'failed to register worker')
+      }
+    }
+  )
 }

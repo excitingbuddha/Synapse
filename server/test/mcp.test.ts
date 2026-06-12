@@ -82,7 +82,7 @@ afterEach(() => {
 })
 
 describe('mcp endpoint', () => {
-  it('lists all 19 tools', async () => {
+  it('lists all 20 tools', async () => {
     const r = await mcpRequest('tools/list')
     expect(r.status).toBe(200)
     const rpc = await parseRpc(r)
@@ -91,13 +91,29 @@ describe('mcp endpoint', () => {
       'add_card_link', 'add_card_note', 'ask_question', 'claim_card', 'create_build_cards',
       'get_card', 'get_card_prompt', 'get_open_questions', 'get_opencode_task', 'get_plan_rollup',
       'get_questions', 'get_reviews', 'list_boards', 'list_cards', 'list_plan_cards',
-      'mark_card_blocked', 'mark_card_done', 'request_review', 'update_card_status',
+      'mark_card_blocked', 'mark_card_done', 'register_worker', 'request_review', 'update_card_status',
     ])
   })
 
   it('list_boards returns boards', async () => {
     const { payload } = await callTool('list_boards')
     expect(payload).toEqual([{ id: boardId, name: 'A' }])
+  })
+
+  it('register_worker creates then reuses a worker by name', async () => {
+    const first = await callTool('register_worker', { name: 'GPT Platform Engineer' })
+    expect(first.isError).toBe(false)
+    expect(first.payload.created).toBe(true)
+    expect(first.payload.worker.id).toBeGreaterThan(0)
+
+    const second = await callTool('register_worker', { name: 'GPT Platform Engineer' })
+    expect(second.payload.created).toBe(false)
+    expect(second.payload.worker.id).toBe(first.payload.worker.id)
+  })
+
+  it('register_worker errors on a blank name', async () => {
+    const res = await callTool('register_worker', { name: '   ' })
+    expect(res.isError).toBe(true)
   })
 
   it('list_cards filters by column name', async () => {
@@ -331,7 +347,7 @@ describe('mcp endpoint', () => {
     const allowed = await mcpRequest('tools/list', {}, { authorization: 'Bearer sekret' })
     expect(allowed.status).toBe(200)
     const rpc = await parseRpc(allowed)
-    expect(rpc.result.tools.length).toBe(19)
+    expect(rpc.result.tools.length).toBe(20)
   })
 
   it('get_card and list_cards include card_type/plan_status/parent_card_id', async () => {
