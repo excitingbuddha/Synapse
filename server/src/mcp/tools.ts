@@ -324,4 +324,77 @@ export function registerTools(server: McpServer, db: DB): void {
       return ok(fullCard(db, getCard(db, card_id)))
     }
   )
+
+  server.registerTool(
+    'ask_question',
+    {
+      description:
+        'Ask a human a question about a card. Surfaces the card as needing human input. Returns the created question.',
+      inputSchema: {
+        card_id: z.number(),
+        question: z.string(),
+        context: z.string().optional(),
+        asked_by: z.string().optional(),
+      },
+    },
+    async ({ card_id, question, context, asked_by }) => {
+      const card = getCard(db, card_id)
+      if (!card) return err(`card ${card_id} not found`)
+      const worker = card.worker_id
+        ? (db.prepare('SELECT name FROM workers WHERE id = ?').get(card.worker_id) as
+            | { name: string }
+            | undefined)
+        : undefined
+      const who = asked_by ?? worker?.name ?? null
+      const info = db
+        .prepare(
+          'INSERT INTO card_questions (card_id, question, context, asked_by) VALUES (?, ?, ?, ?)',
+        )
+        .run(card_id, question, context ?? null, who)
+      const row = db
+        .prepare('SELECT * FROM card_questions WHERE id = ?')
+        .get(info.lastInsertRowid as number)
+      publish('QuestionAsked', { boardId: card.board_id, cardId: card_id, question: row })
+      return ok(row)
+    }
+  )
+
+  server.registerTool(
+    'get_questions',
+    {
+      description:
+        'Get all questions for a card, grouped by status (open, answered, dismissed).',
+      inputSchema: { card_id: z.number() },
+    },
+    async ({ card_id }) => {
+      const card = getCard(db, card_id)
+      if (!card) return err(`card ${card_id} not found`)
+      const rows = db
+        .prepare('SELECT * FROM card_questions WHERE card_id = ? ORDER BY created_at, id')
+        .all(card_id) as { status: string }[]
+      return ok({
+        open: rows.filter((q) => q.status === 'open'),
+        answered: rows.filter((q) => q.status === 'answered'),
+        dismissed: rows.filter((q) => q.status === 'dismissed'),
+      })
+    }
+  )
+
+  server.registerTool(
+    'get_open_questions',
+    {
+      description: 'Get only the unresolved (open) questions for a card.',
+      inputSchema: { card_id: z.number() },
+    },
+    async ({ card_id }) => {
+      const card = getCard(db, card_id)
+      if (!card) return err(`card ${card_id} not found`)
+      const rows = db
+        .prepare(
+          "SELECT * FROM card_questions WHERE card_id = ? AND status = 'open' ORDER BY created_at, id",
+        )
+        .all(card_id)
+      return ok(rows)
+    }
+  )
 }

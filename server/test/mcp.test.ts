@@ -82,15 +82,15 @@ afterEach(() => {
 })
 
 describe('mcp endpoint', () => {
-  it('lists all 11 tools', async () => {
+  it('lists all 14 tools', async () => {
     const r = await mcpRequest('tools/list')
     expect(r.status).toBe(200)
     const rpc = await parseRpc(r)
     const names = rpc.result.tools.map((t: any) => t.name).sort()
     expect(names).toEqual([
-      'add_card_link', 'add_card_note', 'claim_card', 'get_card', 'get_card_prompt',
-      'get_opencode_task', 'list_boards', 'list_cards', 'mark_card_blocked',
-      'mark_card_done', 'update_card_status',
+      'add_card_link', 'add_card_note', 'ask_question', 'claim_card', 'get_card', 'get_card_prompt',
+      'get_open_questions', 'get_opencode_task', 'get_questions', 'list_boards', 'list_cards',
+      'mark_card_blocked', 'mark_card_done', 'update_card_status',
     ])
   })
 
@@ -242,6 +242,38 @@ describe('mcp endpoint', () => {
     expect(payload.pr_url).toBe('https://github.com/betikake/agent-ops/pull/42')
   })
 
+  describe('agent questions', () => {
+    it('ask_question creates an open question defaulting asked_by to worker name', async () => {
+      await callTool('claim_card', { card_id: cardId, worker_id: workerId })
+      const { payload } = await callTool('ask_question', {
+        card_id: cardId,
+        question: 'Which branch?',
+        context: 'main or develop?',
+      })
+      expect(payload.question).toBe('Which branch?')
+      expect(payload.status).toBe('open')
+      expect(payload.context).toBe('main or develop?')
+      expect(payload.asked_by).toBeTruthy()
+    })
+
+    it('get_open_questions returns only open questions', async () => {
+      await callTool('ask_question', { card_id: cardId, question: 'Q1' })
+      await callTool('ask_question', { card_id: cardId, question: 'Q2' })
+      const { payload } = await callTool('get_open_questions', { card_id: cardId })
+      expect(payload).toHaveLength(2)
+      expect(payload.every((x: { status: string }) => x.status === 'open')).toBe(true)
+    })
+
+    it('get_questions buckets by status', async () => {
+      await callTool('ask_question', { card_id: cardId, question: 'Q1' })
+      const { payload } = await callTool('get_questions', { card_id: cardId })
+      expect(payload).toHaveProperty('open')
+      expect(payload).toHaveProperty('answered')
+      expect(payload).toHaveProperty('dismissed')
+      expect(payload.open.length).toBeGreaterThanOrEqual(1)
+    })
+  })
+
   it('enforces bearer token when SYNAPSE_MCP_TOKEN is set', async () => {
     process.env.SYNAPSE_MCP_TOKEN = 'sekret'
     const denied = await mcpRequest('tools/list')
@@ -251,6 +283,6 @@ describe('mcp endpoint', () => {
     const allowed = await mcpRequest('tools/list', {}, { authorization: 'Bearer sekret' })
     expect(allowed.status).toBe(200)
     const rpc = await parseRpc(allowed)
-    expect(rpc.result.tools.length).toBe(11)
+    expect(rpc.result.tools.length).toBe(14)
   })
 })
