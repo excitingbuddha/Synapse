@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { useRealtimeEvents } from '../realtime/useRealtime'
-import type { BoardDetail, CardDetail, ExportResponse, PromptResponse, Worker } from '../types'
+import { useToast } from './Toast'
+import ConfirmDialog from './ConfirmDialog'
+import TaskGenDialog from './TaskGenDialog'
+import type { BoardDetail, CardDetail, ExportResponse, PlanStatus, PromptResponse, Worker } from '../types'
 import '../detail.css'
 
 interface Props {
-  cardId: number
+  cardId?: number
+  createColumnId?: number
   board: BoardDetail
   workers: Worker[]
   onClose: () => void
+  onCreated?: (cardId: number) => void
+  onOpenCard?: (id: number) => void
 }
 
 const TEXT_FIELDS = [
@@ -16,7 +22,9 @@ const TEXT_FIELDS = [
   ['constraints', 'Constraints'], ['expected_output', 'Expected Output'], ['do_not_do', 'Do NOT'],
 ] as const
 
-export default function CardDetailPanel({ cardId, board, workers, onClose }: Props) {
+export default function CardDetailPanel({ cardId: cardIdProp, createColumnId, board, workers, onClose, onCreated, onOpenCard }: Props) {
+  const isCreate = cardIdProp === undefined
+  const [cardId, setCardId] = useState<number | undefined>(cardIdProp)
   const [card, setCard] = useState<CardDetail | null>(null)
   const [prompt, setPrompt] = useState<PromptResponse | null>(null)
   const [showPrompt, setShowPrompt] = useState(false)
@@ -24,32 +32,60 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
   const [ticketCopied, setTicketCopied] = useState(false)
   const [exported, setExported] = useState<ExportResponse | null>(null)
   const [cmdCopied, setCmdCopied] = useState(false)
+  const [confirm, setConfirm] = useState<{ message: string; onConfirm: () => void } | null>(null)
+  const [addingLink, setAddingLink] = useState(false)
+  const [genOpen, setGenOpen] = useState(false)
+  const [linkLabel, setLinkLabel] = useState('')
+  const [linkUrl, setLinkUrl] = useState('')
+  const toast = useToast()
+  const titleRef = useRef<HTMLInputElement>(null)
 
   const reload = useCallback(async () => {
+    if (cardId === undefined) return
     setCard(await api.cards.get(cardId))
     setPrompt(await api.prompt.get(cardId))
   }, [cardId])
 
   useEffect(() => { reload() }, [reload])
 
+  useEffect(() => {
+    if (isCreate || (card && titleRef.current && !titleRef.current.value)) titleRef.current?.focus()
+  }, [isCreate, card])
+
   useRealtimeEvents((event) => {
     const p = event.payload as { cardId?: number; card?: { id?: number } }
     const eventCardId = p?.cardId ?? p?.card?.id
-    if (eventCardId === cardId) reload()
+    if (cardId !== undefined && eventCardId === cardId) reload()
   })
 
+  async function ensureCard(title: string): Promise<number> {
+    const created = await api.cards.create(board.id, { title, columnId: createColumnId ?? board.columns[0]?.id ?? 0 })
+    setCardId(created.id)
+    onCreated?.(created.id)
+    return created.id
+  }
+
   async function save(field: string, value: string | number | null) {
+    if (cardId === undefined) {
+      if (field === 'title' && typeof value === 'string' && value.trim()) {
+        await ensureCard(value.trim())
+      }
+      return
+    }
     await api.cards.update(cardId, { [field]: value } as any)
     await reload()
   }
 
   async function freeze(force = false) {
+    if (cardId === undefined) return
     try {
       await api.prompt.freeze(cardId, force)
     } catch {
-      if (window.confirm('Prompt already frozen. Overwrite with a fresh render?')) {
-        await api.prompt.freeze(cardId, true)
-      }
+      setConfirm({
+        message: 'Prompt already frozen. Overwrite with a fresh render?',
+        onConfirm: async () => { setConfirm(null); await api.prompt.freeze(cardId, true); await reload() },
+      })
+      return
     }
     await reload()
   }
@@ -62,22 +98,21 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
   }
 
   async function copyTicket() {
+    if (cardId === undefined) return
     const { ticket } = await api.prompt.ticket(cardId)
     await navigator.clipboard.writeText(ticket)
     setTicketCopied(true)
     setTimeout(() => setTicketCopied(false), 1500)
   }
 
-  async function addLink() {
-    const label = window.prompt('Link label?')
-    if (!label) return
-    const url = window.prompt('URL?')
-    if (!url) return
+  async function addLink(label: string, url: string) {
+    if (cardId === undefined) return
     await api.links.create(cardId, { label, url })
     await reload()
   }
 
   async function exportToOpenCode(force = false) {
+    if (cardId === undefined) return
     try {
       const res = await api.export.opencode(cardId, force)
       setExported(res)
@@ -85,11 +120,12 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       if (msg.includes('already exists')) {
-        if (window.confirm('Task file already exists. Overwrite it?')) {
-          await exportToOpenCode(true)
-        }
+        setConfirm({
+          message: 'Task file already exists. Overwrite it?',
+          onConfirm: () => { setConfirm(null); exportToOpenCode(true) },
+        })
       } else {
-        window.alert(`Export failed: ${msg}`)
+        toast.error(`Export failed: ${msg}`)
       }
     }
   }
@@ -101,26 +137,46 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
     setTimeout(() => setCmdCopied(false), 1500)
   }
 
-  async function deleteCard() {
-    if (!window.confirm('Delete this card?')) return
-    await api.cards.remove(cardId)
-    onClose()
+  function deleteCard() {
+    if (cardId === undefined) { onClose(); return }
+    setConfirm({
+      message: 'Delete this card? This cannot be undone.',
+      onConfirm: async () => { await api.cards.remove(cardId!); onClose() },
+    })
   }
 
-  if (!card) return null
+  if (!isCreate && !card) return null
 
   return (
     <div className="panel-backdrop" onClick={onClose}>
       <aside className="panel" onClick={(e) => e.stopPropagation()}>
         <header>
           <input
+            ref={titleRef}
             className="title-input"
-            defaultValue={card.title}
-            onBlur={(e) => e.target.value !== card.title && save('title', e.target.value)}
+            placeholder={isCreate && !card ? 'New card title…' : undefined}
+            defaultValue={card?.title ?? ''}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !card && e.currentTarget.value.trim()) {
+                e.preventDefault()
+                save('title', e.currentTarget.value)
+              }
+            }}
+            onBlur={(e) => e.target.value !== (card?.title ?? '') && save('title', e.target.value)}
           />
           <button className="ghost" onClick={onClose}>✕</button>
         </header>
+        {card?.parent && (
+          <div className="panel-breadcrumb">
+            <button className="link-like" onClick={() => onOpenCard?.(card.parent!.id)}>← {card.parent.title}</button>
+          </div>
+        )}
 
+        {!card ? (
+          <div className="panel-body">
+            <p className="muted create-hint">Type a title and press Enter to create the card. You can fill in details after.</p>
+          </div>
+        ) : (
         <div className="panel-body">
         <details className="drawer-section" open>
           <summary>Overview</summary>
@@ -129,7 +185,7 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
               <label>Column
                 <select
                   value={card.column_id}
-                  onChange={(e) => api.cards.move(cardId, Number(e.target.value), 0).then(reload)}
+                  onChange={(e) => api.cards.move(cardId!, Number(e.target.value), 0).then(reload)}
                 >
                   {board.columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
@@ -139,6 +195,16 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
                   {['low', 'med', 'high', 'urgent'].map((p) => <option key={p}>{p}</option>)}
                 </select>
               </label>
+              {card.card_type === 'plan' && (
+                <label>Plan Status
+                  <select
+                    value={card.plan_status ?? 'planning'}
+                    onChange={(e) => save('plan_status', e.target.value as PlanStatus)}
+                  >
+                    {['planning', 'review', 'approved', 'archived'].map((s) => <option key={s}>{s}</option>)}
+                  </select>
+                </label>
+              )}
               <label>Worker
                 <select
                   value={card.worker_id ?? ''}
@@ -195,9 +261,38 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
                 </li>
               ))}
             </ul>
-            <div className="section-actions">
-              <button onClick={addLink}>+ Add link</button>
-            </div>
+            {addingLink ? (
+              <form
+                className="link-form"
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  if (!linkLabel.trim() || !linkUrl.trim()) return
+                  await addLink(linkLabel.trim(), linkUrl.trim())
+                  setLinkLabel(''); setLinkUrl(''); setAddingLink(false)
+                }}
+              >
+                <input
+                  placeholder="Label"
+                  value={linkLabel}
+                  onChange={(e) => setLinkLabel(e.target.value)}
+                  autoFocus
+                />
+                <input
+                  placeholder="https://…"
+                  type="url"
+                  value={linkUrl}
+                  onChange={(e) => setLinkUrl(e.target.value)}
+                />
+                <div className="section-actions">
+                  <button type="submit" disabled={!linkLabel.trim() || !linkUrl.trim()}>Add</button>
+                  <button type="button" onClick={() => { setAddingLink(false); setLinkLabel(''); setLinkUrl('') }}>Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <div className="section-actions">
+                <button onClick={() => setAddingLink(true)}>+ Add link</button>
+              </div>
+            )}
           </div>
         </details>
 
@@ -215,7 +310,7 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
               {prompt && prompt.status !== 'live' && (
                 <>
                   <button onClick={() => freeze(true)}>Regenerate</button>
-                  <button onClick={() => api.prompt.unfreeze(cardId).then(reload)}>Unfreeze</button>
+                  <button onClick={() => api.prompt.unfreeze(cardId!).then(reload)}>Unfreeze</button>
                 </>
               )}
               <button onClick={copyPrompt}>{copied ? 'Copied!' : 'Copy'}</button>
@@ -231,7 +326,7 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
                   rows={16}
                   onBlur={(e) =>
                     e.target.value !== prompt.rendered &&
-                    api.prompt.update(cardId, e.target.value).then(reload)
+                    api.prompt.update(cardId!, e.target.value).then(reload)
                   }
                 />
               )
@@ -241,6 +336,23 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
             )}
           </div>
         </details>
+
+        {card.card_type === 'plan' && (
+          <details className="drawer-section" open>
+            <summary>Tasks</summary>
+            <div className="drawer-section-body">
+              <div className="task-gen-row">
+                <button onClick={() => setGenOpen(true)}>Generate Tasks</button>
+              </div>
+              {card.children?.map((ch) => (
+                <div className="child-row" key={ch.id}>
+                  <span>{ch.done ? '✓' : '○'}</span>
+                  <button className="link-like" onClick={() => onOpenCard?.(ch.id)}>{ch.title}</button>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
 
         <details className="drawer-section" open>
           <summary>OpenCode Export</summary>
@@ -259,11 +371,34 @@ export default function CardDetailPanel({ cardId, board, workers, onClose }: Pro
           </div>
         </details>
         </div>
+        )}
 
-        <footer>
-          <span className="muted">Updated {card.updated_at}</span>
-          <button className="danger" onClick={deleteCard}>Delete card</button>
-        </footer>
+        {card && (
+          <footer>
+            <span className="muted">Updated {card.updated_at}</span>
+            <button className="danger" onClick={deleteCard}>Delete card</button>
+          </footer>
+        )}
+        {genOpen && card && card.card_type === 'plan' && (
+          <TaskGenDialog
+            card={card}
+            onClose={() => setGenOpen(false)}
+            onGenerate={async (titles) => {
+              await api.cards.convert(card.id, titles.map((title) => ({ title })))
+              setGenOpen(false)
+              await reload()
+              toast.success('Tasks created')
+            }}
+          />
+        )}
+        {confirm && (
+          <ConfirmDialog
+            message={confirm.message}
+            danger
+            onConfirm={confirm.onConfirm}
+            onCancel={() => setConfirm(null)}
+          />
+        )}
       </aside>
     </div>
   )
